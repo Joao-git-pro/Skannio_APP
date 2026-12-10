@@ -47,4 +47,5 @@ Limite desta versão: quando dois aparelhos mudam o mesmo registro ao mesmo temp
 - `supabase/migrations/002_conexoes.sql`: tabela `conexoes` (estado visível ao app) e `privado.conexoes_segredos` (chaves, só a função lê).
 - `supabase/functions/conectores`: guarda as chaves, faz o OAuth (Bling e Mercado Livre), renova os tokens e devolve os pedidos no formato do Skannio.
 - Publicar a função com `verify_jwt` desligado (o retorno do OAuth chega sem login; a função confere o login nas outras chamadas).
+- Aplicativo do Skannio (um só, para todas as lojas): secrets da função `BLING_CLIENT_ID`, `BLING_CLIENT_SECRET`, `ML_CLIENT_ID`, `ML_CLIENT_SECRET`. Com eles, o lojista só toca em "Conectar com o Bling" e entra com o login dele. Uma loja ainda pode usar um aplicativo próprio.
 - Link de retorno para cadastrar nos aplicativos do Bling e do Mercado Livre: `https://muxmijnmvuixvdtrvnia.supabase.co/functions/v1/conectores/callback`.

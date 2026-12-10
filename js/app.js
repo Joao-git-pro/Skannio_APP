@@ -2425,6 +2425,8 @@ document.addEventListener('click',function(e){
   if(a==='hist-view'){ui.histSel=Number(b.getAttribute('data-id'));render();return;}
   var cid=b.getAttribute('data-id');
   if(a==='cx-salvar'){cxSalvar(cid);return;}
+  if(a==='cx-con'){cxConectar(cid);return;}
+  if(a==='cx-op'){var so=document.querySelector('[data-cxo=situacoes]'),lo=document.querySelector('[data-cxo=lojas]'),oo={situacoes:so?so.value.replace(/[^\d,]/g,''):'6,15',lojas:{}};if(lo)lo.value.split(/\n/).forEach(function(l){var p=l.split('=');if(p.length>=2&&p[0].trim())oo.lojas[p[0].replace(/\D/g,'')]=p.slice(1).join('=').trim();});cxChamar({acao:'salvar',conector:'bling',segredos:{},opcoes:oo}).then(function(){toast('Opções salvas.');cx.carregado=false;cxCarregar();},function(e){toast(e.message);});return;}
   if(a==='cx-aut'){cxAutorizar(cid);return;}
   if(a==='cx-buscar'){cxBuscar(cid,false);return;}
   if(a==='cx-ed'){ui.cxEd=cid;render();return;}
@@ -2852,7 +2854,7 @@ var CX_CB=NV_URL+'/functions/v1/conectores/callback';
 var cx={st:{},carregado:false,busy:'',carregando:false};
 function cxPronto(){return !!(nv.user&&nv.cfg&&nv.cfg.loja);}
 function cxCarregar(){
-  if(!cxPronto()||cx.carregando)return;cx.carregando=true;
+  if(!cxPronto()||cx.carregando)return;cx.carregando=true;if(!cx.app)cxInfo();
   nvCli().then(function(c){return c.from('conexoes').select('conector,status,conta,opcoes,tem_chaves,ultima_sync,erro').eq('loja_id',nv.cfg.loja);})
    .then(function(r){cx.carregando=false;if(r&&!r.error){cx.st={};(r.data||[]).forEach(function(x){cx.st[x.conector]=x;});cx.carregado=true;if(ui.view==='int')render();}},function(){cx.carregando=false;});
 }
@@ -2891,31 +2893,55 @@ function cxBuscar(id,auto){
 }
 function cxCard(id){
   var d=CX[id];if(!d)return '';
-  if(!cxPronto())return '<div class="cxbox"><b>Conexão direta</b><p class="hint">Para buscar os pedidos sozinho, sem planilha, entre na nuvem do Skannio.</p><button class="btn sm" data-act="sub" data-view="int" data-id="n">Abrir Nuvem</button></div>';
-  if(!cx.carregado){cxCarregar();return '<div class="cxbox"><b>Conexão direta</b><p class="hint">Carregando…</p></div>';}
-  var st=cx.st[id]||{status:'pendente'},adm=me&&me.perfil==='admin',ed=ui.cxEd===id||(!st.tem_chaves&&adm&&ui.cxEd!=='-'+id),op=st.opcoes||{};
-  var chip=st.status==='conectado'?'<span class="stp on">Conectado'+(st.conta?': '+esc(st.conta):'')+'</span>':st.status==='erro'?'<span class="stp err">Com erro</span>':'<span class="stp">'+(st.tem_chaves&&d.oauth?'Falta autorizar':'Não conectado')+'</span>';
-  var h='<div class="cxbox"><div class="top"><b>Conexão direta</b>'+chip+'</div>';
+  var tit='<div class="top"><b>Conexão direta</b>';
+  if(!nv.user)return '<div class="cxbox">'+tit+'</div><p class="hint">Liga a sua conta do '+esc(d.nome)+' ao Skannio e os pedidos entram sozinhos. Para isso, ative primeiro a nuvem do Skannio, com o e-mail e a senha do <b>Skannio</b> (não os do '+esc(d.nome)+').</p><button class="btn sm" data-act="sub" data-view="int" data-id="n">Ativar a nuvem</button></div>';
+  if(!nv.cfg.loja){
+    if(!(me&&me.perfil==='admin'))return '<div class="cxbox">'+tit+'</div><p class="hint">Peça ao administrador para conectar.</p></div>';
+    return '<div class="cxbox">'+tit+'</div><p class="hint">Liga a sua conta do '+esc(d.nome)+' ao Skannio e os pedidos entram sozinhos.</p><button class="btn sm pri" data-act="cx-con" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>Conectar com o '+esc(d.nome)+'</button></div>';
+  }
+  if(!cx.carregado){cxCarregar();return '<div class="cxbox">'+tit+'</div><p class="hint">Carregando…</p></div>';}
+  var st=cx.st[id]||{status:'pendente'},adm=me&&me.perfil==='admin',op=st.opcoes||{},con=st.status==='conectado';
+  var facil=d.oauth&&cx.app&&cx.app[id]&&!op.proprio;
+  var ed=adm&&(ui.cxEd===id||(!facil&&!st.tem_chaves&&ui.cxEd!=='-'+id));
+  var chip=con?'<span class="stp on">Conectado'+(st.conta?': '+esc(st.conta):'')+'</span>':st.status==='erro'?'<span class="stp err">Com erro</span>':'<span class="stp">Não conectado</span>';
+  var h='<div class="cxbox">'+tit+chip+'</div>';
   if(st.status==='erro'&&st.erro)h+='<p class="hint err-t">'+esc(st.erro)+'</p>';
   if(st.ultima_sync)h+='<p class="hint">Última busca: '+fmtTs(Date.parse(st.ultima_sync))+' às '+hhmm(Date.parse(st.ultima_sync))+'.</p>';
-  if(ed&&adm){
+  if(ed){
     h+='<p class="hint">'+esc(d.ajuda)+'</p>'+(d.oauth?'<div class="cxcbw"><span class="hint">Link de retorno</span><code class="mono cxcb">'+esc(CX_CB)+'</code><button class="btn sm" data-act="cx-cb">Copiar link</button></div>':'')
-     +d.campos.map(function(f){return '<label class="field"><span>'+f[1]+'</span><input type="password" autocomplete="off" data-cx="'+id+'" data-k="'+f[0]+'" placeholder="'+(st.tem_chaves?'Salva. Deixe em branco para manter':'')+'"></label>';}).join('')
-     +(id==='bling'?'<label class="field"><span>Situações a buscar <span class="hint">(IDs do Bling, separados por vírgula)</span></span><input data-cxo="situacoes" value="'+esc(op.situacoes||'6,15')+'"></label><label class="field"><span>Lojas do Bling <span class="hint">(uma por linha: id da loja = canal)</span></span><textarea class="csv" style="min-height:70px" data-cxo="lojas" placeholder="203456789=Mercado Livre">'+esc(Object.keys(op.lojas||{}).map(function(k){return k+'='+op.lojas[k];}).join('\n'))+'</textarea></label>':'')
-     +'<div class="acts"><button class="btn sm pri" data-act="cx-salvar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(d.oauth?'Salvar':'Salvar e testar')+'</button>'+(st.tem_chaves?'<button class="btn sm" data-act="cx-ed-x" data-id="'+id+'">Fechar</button>':'')+'</div>';
-  }else if(!st.tem_chaves){
+     +d.campos.map(function(f){return '<label class="field"><span>'+f[1]+'</span><input type="password" autocomplete="off" data-cx="'+id+'" data-k="'+f[0]+'" placeholder="'+(st.tem_chaves&&!d.oauth?'Salvo. Deixe em branco para manter':'')+'"></label>';}).join('')
+     +'<div class="acts"><button class="btn sm pri" data-act="cx-salvar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(d.oauth?'Salvar':'Salvar e testar')+'</button>'+(st.tem_chaves||facil?'<button class="btn sm" data-act="cx-ed-x" data-id="'+id+'">Fechar</button>':'')+'</div>';
+  }else if(!con&&!st.tem_chaves&&!adm){
     h+='<p class="hint">Peça ao administrador da loja para conectar.</p>';
+  }else if(!con&&d.oauth&&adm){
+    h+=(facil?'<p class="hint">Abre a página do '+esc(d.nome)+': entre com o seu login de lá e toque em Autorizar. O Skannio só lê os pedidos.</p>':'')
+     +'<div class="acts"><button class="btn sm pri" data-act="cx-aut" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>Conectar com o '+esc(d.nome)+'</button>'
+     +'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">'+(facil?'Usar aplicativo próprio':'Alterar chaves')+'</button></div>';
   }
-  if(st.tem_chaves&&!ed){
+  if(con||(!d.oauth&&st.tem_chaves&&!ed)){
     h+='<div class="acts">'
-     +(st.status!=='conectado'&&d.oauth&&adm?'<button class="btn sm pri" data-act="cx-aut" data-id="'+id+'">Autorizar no '+esc(d.nome)+'</button>':'')
-     +(st.status==='conectado'||!d.oauth?'<button class="btn sm pri" data-act="cx-buscar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(cx.busy===id?'Buscando…':'Buscar pedidos agora')+'</button>':'')
-     +(adm?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">Alterar chaves</button>':'')
+     +'<button class="btn sm pri" data-act="cx-buscar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(cx.busy===id?'Buscando…':'Buscar pedidos agora')+'</button>'
+     +(adm&&!d.oauth?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">Alterar token</button>':'')
      +(adm?(ui.confirm==='cx:'+id?'<button class="btn sm bad" data-act="cx-desc-do" data-id="'+id+'">Desconectar mesmo</button>':'<button class="btn sm" data-act="cx-desc" data-id="'+id+'">Desconectar</button>'):'')
      +'</div>';
-    if(st.status==='conectado')h+='<label class="interest"><input type="checkbox" data-cxauto="'+id+'"'+(S.cxAuto&&S.cxAuto[id]?' checked':'')+'> Buscar sozinho a cada 15 min neste aparelho</label>';
+    if(con)h+='<label class="interest"><input type="checkbox" data-cxauto="'+id+'"'+(S.cxAuto&&S.cxAuto[id]?' checked':'')+'> Buscar sozinho a cada 15 min neste aparelho</label>';
   }
+  if(id==='bling'&&con&&adm)h+='<details><summary class="hint">Opções do Bling</summary><label class="field"><span>Situações a buscar <span class="hint">(IDs, separados por vírgula)</span></span><input data-cxo="situacoes" value="'+esc(op.situacoes||'6,15')+'"></label><label class="field"><span>Lojas do Bling <span class="hint">(uma por linha: id da loja = canal)</span></span><textarea class="csv" style="min-height:70px" data-cxo="lojas" placeholder="203456789=Mercado Livre">'+esc(Object.keys(op.lojas||{}).map(function(k){return k+'='+op.lojas[k];}).join('\n'))+'</textarea></label><button class="btn sm" data-act="cx-op" data-id="bling">Salvar opções</button></details>';
   return h+'</div>';
+}
+function cxLojaPronta(){
+  if(nv.cfg.loja)return Promise.resolve();
+  var nome=(S.loja||'').trim()||(me&&me.nome?'Loja de '+me.nome:'Minha loja');
+  return nvCli().then(function(c){return c.rpc('criar_loja',{p_nome:nome});}).then(function(r){if(r.error)throw r.error;nv.lojas.push({id:r.data,nome:nome});return nvEntrarLoja(r.data,nome,'enviar');});
+}
+function cxConectar(id){
+  var oauth=CX[id].oauth,w=oauth?window.open('about:blank','_blank'):null;
+  cx.busy=id;render();
+  cxLojaPronta().then(function(){cx.carregado=false;return cxInfo();}).then(function(){
+    cx.busy='';
+    if(!oauth||!(cx.app&&cx.app[id])){if(w&&!w.closed)w.close();ui.cxEd=id;cxCarregar();render();return;}
+    return cxAutorizar(id,w);
+  }).catch(function(e){cx.busy='';if(w&&!w.closed)w.close();toast(nvErr(e));render();});
 }
 function cxSalvar(id){
   ui.cxAviso=null;
@@ -2923,19 +2949,23 @@ function cxSalvar(id){
   [].forEach.call(document.querySelectorAll('[data-cx="'+id+'"]'),function(i){if(i.value.trim())seg[i.getAttribute('data-k')]=i.value.trim();});
   if(id==='bling'){var si=document.querySelector('[data-cxo=situacoes]'),lj=document.querySelector('[data-cxo=lojas]');op.situacoes=si?si.value.replace(/[^\d,]/g,''):'6,15';op.lojas={};
     if(lj)lj.value.split(/\n/).forEach(function(l){var p=l.split('=');if(p.length>=2&&p[0].trim())op.lojas[p[0].replace(/\D/g,'')]=p.slice(1).join('=').trim();});}
-  var st=cx.st[id]||{};
+  var st=cx.st[id]||{};if(id==='bling'&&!document.querySelector('[data-cxo=situacoes]'))op=undefined;
   if(!st.tem_chaves&&CX[id].campos.some(function(f){return !seg[f[0]];})){toast('Preencha '+CX[id].campos.map(function(f){return f[1];}).join(' e ')+'.');return;}
   cx.busy=id;render();
   cxChamar({acao:'salvar',conector:id,segredos:seg,opcoes:id==='bling'?op:undefined}).then(function(r){
-    cx.busy='';ui.cxEd='-'+id;toast(id==='tiny'?'Tiny conectado.':'Chaves salvas. Agora toque em Autorizar.');cx.carregado=false;cxCarregar();render();
+    cx.busy='';ui.cxEd='-'+id;toast(id==='tiny'?'Tiny conectado.':'Chaves salvas. Agora toque em Conectar com o '+CX[id].nome+'.');cx.carregado=false;cxCarregar();render();
   },function(e){cx.busy='';toast(e.message);cx.carregado=false;cxCarregar();render();});
 }
-function cxAutorizar(id){
-  var w=window.open('about:blank','_blank');
-  cxChamar({acao:'autorizar',conector:id}).then(function(r){
+function cxAutorizar(id,w){
+  w=w||window.open('about:blank','_blank');
+  return cxChamar({acao:'autorizar',conector:id}).then(function(r){
     if(w&&!w.closed)w.location.href=r.url;else window.location.href=r.url;
-    toast('Autorize na janela que abriu. Depois volte aqui.');
+    toast('Entre com o seu login do '+CX[id].nome+' na janela que abriu e autorize.');cx.carregado=false;cxCarregar();
   },function(e){if(w&&!w.closed)w.close();toast(e.message);});
+}
+function cxInfo(){
+  if(cx.app)return Promise.resolve(cx.app);
+  return cxChamar({acao:'info'}).then(function(r){cx.app=r.app||{};if(ui.view==='int')render();return cx.app;},function(){cx.app={};return cx.app;});
 }
 window.addEventListener('message',function(e){if(e.data&&e.data.skannio==='conexao'){cx.carregado=false;cxCarregar();if(e.data.info){ui.cxAviso=e.data.info;toast(e.data.info.t+'. '+e.data.info.m);if(ui.view==='int')render();}}});
 (function(){

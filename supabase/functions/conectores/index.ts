@@ -54,11 +54,18 @@ async function lerOpcoes(loja: string, c: Conector): Promise<Record<string, unkn
 
 /* ---------------- Tokens OAuth ---------------- */
 function basic(id: string, secret: string) { return "Basic " + btoa(`${id}:${secret}`); }
+// Aplicativo do próprio Skannio (secrets da função). Uma loja pode usar um aplicativo próprio, se salvar as chaves.
+const APP_ENV: Record<string, [string, string]> = { bling: ["BLING_CLIENT_ID", "BLING_CLIENT_SECRET"], ml: ["ML_CLIENT_ID", "ML_CLIENT_SECRET"] };
+function app(c: string, s: Segredos) {
+  const id = txt(s.client_id) || txt(Deno.env.get(APP_ENV[c]?.[0] ?? "")), secret = txt(s.client_id) ? txt(s.client_secret) : txt(Deno.env.get(APP_ENV[c]?.[1] ?? ""));
+  return { id, secret };
+}
+const temApp = (c: string) => !!(Deno.env.get(APP_ENV[c]?.[0] ?? "") && Deno.env.get(APP_ENV[c]?.[1] ?? ""));
 
 async function blingToken(form: Record<string, string>, s: Segredos) {
   const r = await fetch("https://www.bling.com.br/Api/v3/oauth/token", {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "1.0", "enable-jwt": "1", Authorization: basic(txt(s.client_id), txt(s.client_secret)) },
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "1.0", "enable-jwt": "1", Authorization: basic(app("bling", s).id, app("bling", s).secret) },
     body: new URLSearchParams(form),
   });
   const j = await r.json().catch(() => ({}));
@@ -69,7 +76,7 @@ async function mlToken(form: Record<string, string>, s: Segredos) {
   const r = await fetch("https://api.mercadolibre.com/oauth/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    body: new URLSearchParams({ ...form, client_id: txt(s.client_id), client_secret: txt(s.client_secret) }),
+    body: new URLSearchParams({ ...form, client_id: app("ml", s).id, client_secret: app("ml", s).secret }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) throw new Falha("O Mercado Livre recusou a autorização: " + (j?.message || j?.error || r.status));
@@ -298,6 +305,7 @@ Deno.serve(async (req) => {
     const user = ud.user;
     const corpo = await req.json().catch(() => ({}));
     const acao = txt(corpo.acao), loja = txt(corpo.loja), c = txt(corpo.conector) as Conector;
+    if (acao === "info") return json({ app: { bling: temApp("bling"), ml: temApp("ml") }, callback: CALLBACK });
     if (!CONECTORES.includes(c)) throw new Falha("Conector desconhecido.");
     const { data: mb } = await adm.from("membros").select("papel").eq("loja_id", loja).eq("user_id", user.id).maybeSingle();
     if (!mb) throw new Falha("Você não faz parte desta loja.", 403);
@@ -312,8 +320,9 @@ Deno.serve(async (req) => {
       for (const k of CHAVES[c]) { const v = txt(novos[k]); if (v) { if (v !== txt(s[k])) mudouChave = true; s[k] = v; } }
       if (mudouChave && c !== "tiny") { delete s.access_token; delete s.refresh_token; delete s.expira; delete s.ml_user; }
       await gravarSegredos(loja, c, s);
-      const opcoes = (corpo.opcoes && typeof corpo.opcoes === "object") ? corpo.opcoes : await lerOpcoes(loja, c);
       const completo = CHAVES[c].every((k) => txt(s[k]));
+      const base = (corpo.opcoes && typeof corpo.opcoes === "object") ? { ...(await lerOpcoes(loja, c)), ...corpo.opcoes } : await lerOpcoes(loja, c);
+      const opcoes = c !== "tiny" && completo ? { ...base, proprio: true } : base;
       await marcar(loja, c, { opcoes, tem_chaves: completo, ...(mudouChave ? { status: "pendente", conta: null, erro: null } : {}) });
       if (c === "tiny" && completo) {
         try {
@@ -331,19 +340,22 @@ Deno.serve(async (req) => {
       soAdmin();
       const s = await lerSegredos(loja, c);
       if (c === "tiny") throw new Falha("O Tiny usa token: basta salvar.");
-      if (!txt(s.client_id) || !txt(s.client_secret)) throw new Falha("Salve o Client ID e o Client Secret antes de autorizar.");
+      const ap = app(c, s);
+      if (!ap.id || !ap.secret) throw new Falha("O aplicativo do Skannio para o " + (c === "bling" ? "Bling" : "Mercado Livre") + " ainda não foi configurado. Use um aplicativo próprio ou fale com o suporte.");
       const estado = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
       const { error } = await adm.rpc("cx_estado_criar", { p_estado: estado, p_loja: loja, p_conector: c, p_user: user.id, p_voltar: APP_URL });
       if (error) throw new Falha("Não consegui iniciar a autorização: " + error.message, 500);
+      const { data: ex } = await adm.from("conexoes").select("status").eq("loja_id", loja).eq("conector", c).maybeSingle();
+      if (!ex) await marcar(loja, c, { status: "pendente", tem_chaves: false });
       const url = c === "bling"
-        ? `https://www.bling.com.br/Api/v3/oauth/authorize?response_type=code&client_id=${encodeURIComponent(txt(s.client_id))}&state=${estado}`
-        : `https://auth.mercadolivre.com.br/authorization?response_type=code&client_id=${encodeURIComponent(txt(s.client_id))}&redirect_uri=${encodeURIComponent(CALLBACK)}&state=${estado}`;
+        ? `https://www.bling.com.br/Api/v3/oauth/authorize?response_type=code&client_id=${encodeURIComponent(ap.id)}&state=${estado}`
+        : `https://auth.mercadolivre.com.br/authorization?response_type=code&client_id=${encodeURIComponent(ap.id)}&redirect_uri=${encodeURIComponent(CALLBACK)}&state=${estado}`;
       return json({ url, callback: CALLBACK });
     }
     if (acao === "desconectar") {
       soAdmin();
       await adm.rpc("cx_segredo_apagar", { p_loja: loja, p_conector: c });
-      await marcar(loja, c, { status: "pendente", conta: null, erro: null, tem_chaves: false });
+      await marcar(loja, c, { status: "pendente", conta: null, erro: null, tem_chaves: false, opcoes: {} });
       return json({ ok: true });
     }
     if (acao === "pedidos") {
