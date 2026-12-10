@@ -1265,12 +1265,24 @@ function paintMascot(){
   if(e&&!e.firstChild)e.innerHTML=esteiraSVG();
   if(b&&!b.firstChild)b.innerHTML=astro('normal','head');
 }
+var loginModo='local';
 function showLogin(){
   closeTV();me=null;
   paintMascot();
   $('#shell').hidden=true;$('#login').hidden=false;
   var first=users.length===0;
-  $('#lcard').innerHTML=first
+  var tabs='<div class="acts ltabs" style="margin-bottom:4px"><button type="button" class="btn sm'+(loginModo==='local'?' pri':'')+'" data-act="lmodo" data-v="local">'+(first?'Criar conta':'Usuário do aparelho')+'</button><button type="button" class="btn sm'+(loginModo==='nuvem'?' pri':'')+'" data-act="lmodo" data-v="nuvem">'+(first?'Já tenho conta':'Entrar com e-mail')+'</button></div>';
+  if(loginModo==='nuvem'){
+    $('#lcard').innerHTML=tabs+'<div><h1 class="disp">Entrar com sua conta</h1><p class="hint" style="margin-top:6px">Use o e-mail e a senha da conta da nuvem. Os dados da sua loja descem para este aparelho.</p></div>'
+      +(ui.nvLojas?'<div class="acts" style="flex-direction:column;align-items:stretch">'+ui.nvLojas.map(function(l){return '<button class="btn" type="button" data-act="nvl-loja" data-id="'+esc(l.id)+'">'+esc(l.nome)+'</button>';}).join('')+'</div><p class="hint">Escolha a loja deste aparelho.</p>'
+      :'<form id="nvLoginForm" data-form="nvlogin" novalidate>'
+      +'<label class="field"><span>E-mail</span><input id="nl_email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"></label>'
+      +'<label class="field"><span>Senha</span><span class="pw"><input id="nl_pw" type="password" autocomplete="current-password"><button class="btn" type="button" data-act="showpw2">Mostrar</button></span></label>'
+      +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Entrar</button></form>');
+    $('#lnote').textContent='Não tem conta na nuvem? Toque em '+(first?'Criar conta':'Usuário do aparelho')+' e depois ative a nuvem em Integrações.';
+    var f0=$('#nl_email');if(f0)f0.focus();return;
+  }
+  $('#lcard').innerHTML=tabs+(first
    ?'<div><h1 class="disp">Crie o administrador</h1><p class="hint" style="margin-top:6px">É a conta que cadastra a equipe e fecha o dia.</p></div>'
     +'<form id="setupForm" data-form="setup" novalidate>'
     +'<label class="field"><span>Seu nome</span><input id="s_nome" type="text" autocomplete="name" maxlength="40"></label>'
@@ -1283,7 +1295,7 @@ function showLogin(){
     +'<label class="field"><span>Usuário</span><input id="l_user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>'
     +'<label class="field"><span>Senha</span><span class="pw"><input id="l_pw" type="password" autocomplete="current-password"><button class="btn" type="button" data-act="showpw">Mostrar</button></span></label>'
     +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Entrar</button></form>'
-    ;
+    );
   $('#lnote').textContent=first?'Os dados ficam salvos só neste navegador.':'Esqueceu a senha? O administrador troca em Usuários.';
   var f=$(first?'#s_nome':'#l_user');if(f)f.focus();
 }
@@ -1862,6 +1874,9 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&cam)camClos
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;
   var a=b.getAttribute('data-act'),v=b.getAttribute('data-v');
+  if(a==='lmodo'){loginModo=v;ui.nvLojas=null;showLogin();return;}
+  if(a==='showpw2'){var i2=$('#nl_pw');i2.type=i2.type==='password'?'text':'password';b.textContent=i2.type==='password'?'Mostrar':'Ocultar';return;}
+  if(a==='nvl-loja'){nvLoginLoja(b.getAttribute('data-id'));return;}
   if(a==='showpw'){var i=$('#l_pw');i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'Mostrar':'Ocultar';return;}
   if(!me)return;
   if(a==='logout'){logout();return;}
@@ -1982,6 +1997,7 @@ document.addEventListener('submit',function(e){
   e.preventDefault();
   var f=e.target,kind=f.getAttribute('data-form'),id=f.id;
   if(kind==='login'){doLogin();return;}
+  if(kind==='nvlogin'){nvLoginInicial();return;}
   if(kind==='setup'){doSetup();return;}
   if(!me)return;
   if(id==='scanForm'){var i=$('#scanIn');var v=i.value;i.value='';scan(v);focusScan();return;}
@@ -2159,7 +2175,7 @@ function nvEntrarLoja(id,nome,modo){
   nv.cfg.loja=id;nv.cfg.lojaNome=nome;nv.cfg.ult=null;nv.cfg.snap={};nvGuardar();nvSet('sync');
   return nvBaixar(true).then(function(rows){
     var vivos=rows.filter(function(r){return !r.excluido;});
-    if(modo==='enviar'||!vivos.length){S.sample=false;return nvEnviar().then(function(){nvOuvir();toast('Dados deste aparelho enviados para a loja '+nome+'.');});}
+    if(modo==='enviar'||!vivos.length){if(modo!=='enviar'&&S.sample){Object.keys(NV_COLS).forEach(function(c){S[c]=[];});}S.sample=false;return nvEnviar().then(function(){nvOuvir();toast('Dados deste aparelho enviados para a loja '+nome+'.');});}
     Object.keys(NV_COLS).forEach(function(c){S[c]=[];});
     nvAplicar(vivos);S.sample=false;nvOuvir();toast('Dados da loja '+nome+' baixados para este aparelho.');return nvEnviar();
   }).catch(function(e){nvSet('err',nvErr(e));toast(nvErr(e));});
@@ -2257,6 +2273,46 @@ document.addEventListener('submit',function(e){
   }
 });
 
+
+/* entrar na tela inicial com a conta da nuvem */
+var nvl=null;
+function nvLoginInicial(){
+  var em=($('#nl_email').value||'').trim().toLowerCase(),pw=$('#nl_pw').value||'';
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)||!pw){showErr('#l_err','Informe e-mail e senha.');return;}
+  $('#l_btn').disabled=true;showErr('#l_err','');
+  nvCli().then(function(c){return c.auth.signInWithPassword({email:em,password:pw});}).then(function(r){
+    if(r.error)throw r.error;nv.user=r.data.user;nv.cfg.usar=1;nvGuardar();nvl={email:em,pw:pw};
+    return nv.cli.rpc('aceitar_convites').then(function(){return nv.cli.from('lojas').select('id,nome,criado_em').order('criado_em');});
+  }).then(function(r){
+    if(r.error)throw r.error;nv.lojas=r.data||[];
+    var lig=nv.cfg.loja&&nv.lojas.filter(function(l){return l.id===nv.cfg.loja;})[0];
+    if(lig)return nvLoginLoja(lig.id);
+    if(nv.lojas.length===1)return nvLoginLoja(nv.lojas[0].id);
+    if(!nv.lojas.length)return nvLoginLoja(null);
+    ui.nvLojas=nv.lojas;showLogin();
+  }).catch(function(x){var bt=$('#l_btn');if(bt)bt.disabled=false;showErr('#l_err',nvErr(x));});
+}
+function nvLoginLoja(id){
+  if(!nvl||!nv.user)return;
+  var loja=id&&nv.lojas.filter(function(l){return l.id===id;})[0];
+  var pap=loja?nv.cli.from('membros').select('papel').eq('loja_id',id).eq('user_id',nv.user.id).then(function(r){return r.data&&r.data[0]&&r.data[0].papel;}):Promise.resolve('admin');
+  return pap.then(function(papel){
+    var u=users.filter(function(x){return x.email===nvl.email;})[0];
+    if(u)return u;
+    if(users.length&&!loja){throw new Error('Essa conta não está na loja deste aparelho. Entre com o usuário do aparelho.');}
+    if(users.length&&nv.cfg.loja&&loja&&loja.id!==nv.cfg.loja){throw new Error('Este aparelho está ligado a outra loja. Entre com o usuário do aparelho.');}
+    var base=nvl.email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g,'').slice(0,20);if(base.length<3)base=(base+'usr').slice(0,3);
+    var lg=base,n=1;while(users.some(function(x){return x.login===lg;}))lg=base+(++n);
+    var perfil=!users.length||papel==='admin'?'admin':'escritorio';
+    return makeUser(nvl.email.split('@')[0],lg,nvl.pw,perfil).then(function(nu){nu.email=nvl.email;users.push(nu);saveUsers();return nu;});
+  }).then(function(u){
+    nvl=null;ui.nvLojas=null;loginModo='local';
+    var vai=loja&&nv.cfg.loja!==loja.id?nvEntrarLoja(loja.id,loja.nome,'baixar'):(loja?nvLigar():Promise.resolve());
+    enterApp(u);
+    if(!loja){ui.view='int';ui.sub.int='n';render();toast('Conta conectada. Crie sua loja aqui na Nuvem.');}
+    return vai.then(function(){return nvEquipe();}).then(function(){if(me)render();});
+  }).catch(function(x){var bt=$('#l_btn');if(bt)bt.disabled=false;ui.nvLojas=null;showLogin();showErr('#l_err',nvErr(x));});
+}
 /* ---------- Início ---------- */
 net();
 users=loadUsers();
