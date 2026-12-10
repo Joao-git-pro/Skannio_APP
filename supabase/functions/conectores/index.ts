@@ -3,7 +3,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
-const SB_SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+function chaveServidor(): string {
+  const legado = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legado) return legado;
+  try { const m = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return String(m.default ?? Object.values(m)[0] ?? ""); } catch { return ""; }
+}
+const SB_SR = chaveServidor();
 const APP_URL = Deno.env.get("SKANNIO_APP_URL") ?? "https://skannio.vercel.app";
 const CALLBACK = `${SB_URL}/functions/v1/conectores/callback`;
 const adm = createClient(SB_URL, SB_SR, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -247,17 +252,10 @@ async function buscar(loja: string, c: Conector, conhecidos: Set<string>, limite
 }
 
 /* ---------------- Callback OAuth ---------------- */
-function pagina(titulo: string, texto: string, ok: boolean) {
-  const cor = ok ? "#c6f432" : "#ffd4d4";
-  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title>
-<body style="font-family:system-ui,sans-serif;background:#f3f2ee;display:grid;place-items:center;min-height:100vh;margin:0">
-<main style="background:#fff;border-radius:16px;padding:28px;max-width:420px;box-shadow:0 2px 12px #0001">
-<p style="display:inline-block;background:${cor};padding:2px 10px;border-radius:6px;font-weight:700">${ok ? "Conectado" : "Não conectou"}</p>
-<h1 style="font-size:22px">${titulo}</h1><p>${texto}</p>
-<p><a href="${APP_URL}" style="font-weight:700">Voltar para o Skannio</a></p>
-<script>try{if(window.opener){window.opener.postMessage({skannio:'conexao'},'*');setTimeout(function(){window.close()},1500)}}catch(e){}</script>
-</main></body></html>`;
-  return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+// O domínio das funções não exibe HTML: o retorno volta para o app, que mostra o resultado.
+function pagina(titulo: string, texto: string, ok: boolean, c = "") {
+  const q = new URLSearchParams({ cx: ok ? "ok" : "erro", cxc: c, cxt: titulo, cxm: texto });
+  return new Response(null, { status: 302, headers: { Location: `${APP_URL}/?${q.toString()}` } });
 }
 async function callback(u: URL) {
   const code = u.searchParams.get("code") ?? "", estado = u.searchParams.get("state") ?? "";
@@ -277,11 +275,11 @@ async function callback(u: URL) {
     }
     await gravarSegredos(loja, c, s);
     await marcar(loja, c, { status: "conectado", erro: null, conta: conta || null, tem_chaves: true });
-    return pagina(c === "bling" ? "Bling conectado" : "Mercado Livre conectado", (conta ? `Conta ${conta}. ` : "") + "Volte ao Skannio e toque em Buscar pedidos.", true);
+    return pagina(c === "bling" ? "Bling conectado" : "Mercado Livre conectado", (conta ? `Conta ${conta}. ` : "") + "Toque em Buscar pedidos.", true, c);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await marcar(loja, c, { status: "erro", erro: msg }).catch(() => {});
-    return pagina("Não foi possível conectar", msg, false);
+    return pagina("Não foi possível conectar", msg, false, c);
   }
 }
 

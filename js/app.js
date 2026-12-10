@@ -446,7 +446,7 @@ function viewInt(){
   var s=cur('int','c'),body='';
   if(s==='n')body=nvView();
   else if(s==='c'){
-    body='<div class="note"><b>Situação desta versão.</b> Todo sistema que exporta planilha já funciona: escolha a origem, carregue o CSV e o app reconhece as colunas. Bling, Tiny e Mercado Livre também conectam direto por API: o app busca os pedidos sozinho, e as chaves ficam guardadas na nuvem, nunca neste aparelho. Nos outros, marque "Quero a conexão direta" para orientar o que vem depois.</div>';
+    body=(ui.cxAviso?'<div class="alert'+(ui.cxAviso.ok?' ok':'')+'"><b>'+esc(ui.cxAviso.t)+'.</b> '+esc(ui.cxAviso.m)+'</div>':'')+'<div class="note"><b>Situação desta versão.</b> Todo sistema que exporta planilha já funciona: escolha a origem, carregue o CSV e o app reconhece as colunas. Bling, Tiny e Mercado Livre também conectam direto por API: o app busca os pedidos sozinho, e as chaves ficam guardadas na nuvem, nunca neste aparelho. Nos outros, marque "Quero a conexão direta" para orientar o que vem depois.</div>';
     ['Entrada de pedidos','ERPs','Marketplaces e lojas'].forEach(function(gn){
       body+='<h3 class="sub sec">'+gn+'</h3><div class="grid">'+CONN.filter(function(c){return c.g===gn;}).map(function(c){
         return '<article class="card cn"><div class="top"><h3 class="disp">'+esc(c.nome)+'</h3><span class="stp on">Planilha: ativo</span></div>'
@@ -2877,7 +2877,7 @@ function cxDados(id,r){
     resta:r.restantes||0};
 }
 function cxBuscar(id,auto){
-  if(cx.busy)return;cx.busy=id;if(!auto)render();
+  if(cx.busy)return;if(!auto)ui.cxAviso=null;cx.busy=id;if(!auto)render();
   cxChamar({acao:'pedidos',conector:id,conhecidos:cxConhecidos(),limite:auto?40:80}).then(function(r){
     cx.busy='';var d=cxDados(id,r);
     if(!d.rows.length){if(!auto)toast('Nenhum pedido novo no '+CX[id].nome+'.'+(r.pulados?' '+r.pulados+' já estavam aqui.':''));cxCarregar();if(!auto)render();return;}
@@ -2918,6 +2918,7 @@ function cxCard(id){
   return h+'</div>';
 }
 function cxSalvar(id){
+  ui.cxAviso=null;
   var seg={},op={};
   [].forEach.call(document.querySelectorAll('[data-cx="'+id+'"]'),function(i){if(i.value.trim())seg[i.getAttribute('data-k')]=i.value.trim();});
   if(id==='bling'){var si=document.querySelector('[data-cxo=situacoes]'),lj=document.querySelector('[data-cxo=lojas]');op.situacoes=si?si.value.replace(/[^\d,]/g,''):'6,15';op.lojas={};
@@ -2936,7 +2937,16 @@ function cxAutorizar(id){
     toast('Autorize na janela que abriu. Depois volte aqui.');
   },function(e){if(w&&!w.closed)w.close();toast(e.message);});
 }
-window.addEventListener('message',function(e){if(e.data&&e.data.skannio==='conexao'){cx.carregado=false;cxCarregar();}});
+window.addEventListener('message',function(e){if(e.data&&e.data.skannio==='conexao'){cx.carregado=false;cxCarregar();if(e.data.info){ui.cxAviso=e.data.info;toast(e.data.info.t+'. '+e.data.info.m);if(ui.view==='int')render();}}});
+(function(){
+  var q;try{q=new URLSearchParams(location.search);}catch(x){return;}
+  if(!q.get('cx'))return;
+  var info={ok:q.get('cx')==='ok',t:q.get('cxt')||'',m:q.get('cxm')||''};
+  try{history.replaceState(null,'',location.pathname);}catch(x){}
+  if(window.opener){try{window.opener.postMessage({skannio:'conexao',info:info},'*');}catch(x){}setTimeout(function(){try{window.close();}catch(x){}},400);}
+  ui.cxAviso=info;ui.view='int';ui.sub.int='c';
+  setTimeout(function(){if(me)toast(info.t+'. '+info.m);},1500);
+})();
 window.addEventListener('focus',function(){if(ui.view==='int'&&cxPronto()){cx.carregado=false;cxCarregar();}});
 setInterval(function(){
   if(!me||!cxPronto()||!S.cxAuto||document.hidden)return;
