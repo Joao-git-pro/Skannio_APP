@@ -434,3 +434,11 @@ form.scan .camb{justify-self:start;margin-top:8px}
 .tv-cont div{border:2px solid currentColor;border-radius:14px;padding:10px 14px;display:flex;flex-direction:column}
 .tv-cont span{font-size:clamp(14px,1.4vw,20px);opacity:.8}
 .tv-cont b{font-size:clamp(28px,3.6vw,56px);line-height:1.05}
+/* Conexão direta por API */
+.cxbox{border-top:1.5px solid var(--line2);padding-top:10px;margin-top:4px;display:grid;gap:8px}
+.cxbox .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.cxbox .field{margin:0}
+.stp.err{background:#ffd4d4;color:#7a1111;box-shadow:none}
+.err-t{color:#9b1c1c}
+.cxcbw{display:grid;gap:4px;justify-items:start}
+.cxcb{display:block;width:100%;box-sizing:border-box;font-size:12px;word-break:break-all;background:var(--bg,#f3f2ee);padding:6px 8px;border-radius:4px}

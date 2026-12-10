@@ -41,3 +41,10 @@ Projeto `skannio` (São Paulo) na organização **Skannio** do Supabase. O banco
 No app: **Integrações → Nuvem**. Ativar, criar conta com e-mail e senha, criar a loja (os dados do aparelho sobem) ou escolher uma loja em que foi convidado (os dados da loja descem). O dono convida a equipe pelo e-mail. Cada pedido, produto, venda, devolução, movimentação, fornecedor, compra e conta é um registro; só o que mudou é enviado. Sem internet o app guarda e envia quando a conexão volta.
 
 Limite desta versão: quando dois aparelhos mudam o mesmo registro ao mesmo tempo (ex.: saldo de um produto), vale a última gravação.
+
+## Conexão direta por API (Bling, Tiny, Mercado Livre)
+
+- `supabase/migrations/002_conexoes.sql`: tabela `conexoes` (estado visível ao app) e `privado.conexoes_segredos` (chaves, só a função lê).
+- `supabase/functions/conectores`: guarda as chaves, faz o OAuth (Bling e Mercado Livre), renova os tokens e devolve os pedidos no formato do Skannio.
+- Publicar a função com `verify_jwt` desligado (o retorno do OAuth chega sem login; a função confere o login nas outras chamadas).
+- Link de retorno para cadastrar nos aplicativos do Bling e do Mercado Livre: `https://muxmijnmvuixvdtrvnia.supabase.co/functions/v1/conectores/callback`.

@@ -359,9 +359,9 @@ function viewPedidos(){
   }else{
     body='<div class="card formcard"><h3 class="disp">Importar de planilha</h3>'
      +'<label class="field" style="max-width:360px"><span>De onde vem a planilha</span><select id="impSrc">'+opts(Object.keys(IMP_ORIG).map(function(k){return [k,IMP_ORIG[k].nome];}),ui.impSrc||'csv')+'</select></label>'
-     +'<p class="hint">Carregue o CSV exportado do seu ERP ou marketplace, ou cole as linhas. Se a planilha tiver cabeçalho, o app reconhece as colunas sozinho. Sem cabeçalho, use a ordem pedido, canal, produto, código, coleta, quantidade e rastreio.</p>'
+     +'<p class="hint">Carregue a planilha exportada do seu ERP ou marketplace (Excel .xlsx ou CSV), ou cole as linhas. Se a planilha tiver cabeçalho, o app reconhece as colunas sozinho. Sem cabeçalho, use a ordem pedido, canal, produto, código, coleta, quantidade e rastreio.</p>'
      +'<textarea class="csv" id="csv" aria-label="Pedidos em CSV" placeholder="pedido;canal;produto;codigo;coleta">'+esc(ui.impText||'')+'</textarea>'
-     +'<div class="acts"><button class="btn pri" data-act="imp-do">Conferir antes de importar</button><button class="btn" data-act="imp-model">Usar modelo</button><label class="btn" for="csvFile" style="cursor:pointer">Carregar arquivo .csv</label><input id="csvFile" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></div></div>'+impMapHTML()+impPrevHTML()+impUndoHTML();
+     +'<div class="acts"><button class="btn pri" data-act="imp-do">Conferir antes de importar</button><button class="btn" data-act="imp-model">Usar modelo</button><label class="btn" for="csvFile" style="cursor:pointer">Carregar arquivo (.xlsx ou .csv)</label><input id="csvFile" type="file" accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div></div>'+impMapHTML()+impPrevHTML()+impUndoHTML();
   }
   return head('Pedidos do dia','Cada linha é um pacote. O app só aceita bipar o que está nesta lista.')+subs('pedidos',[['l','Lista'],['imp','Importar']])+body;
 }
@@ -446,15 +446,16 @@ function viewInt(){
   var s=cur('int','c'),body='';
   if(s==='n')body=nvView();
   else if(s==='c'){
-    body='<div class="note"><b>Situação desta versão.</b> Todo sistema que exporta planilha já funciona: escolha a origem, carregue o CSV e o app reconhece as colunas. A conexão direta por API (sem planilha) precisa de um servidor que guarde as chaves fora do app. Marque "Quero a conexão direta" nas que você mais usa: a lista orienta a ordem de construção.</div>';
+    body='<div class="note"><b>Situação desta versão.</b> Todo sistema que exporta planilha já funciona: escolha a origem, carregue o CSV e o app reconhece as colunas. Bling, Tiny e Mercado Livre também conectam direto por API: o app busca os pedidos sozinho, e as chaves ficam guardadas na nuvem, nunca neste aparelho. Nos outros, marque "Quero a conexão direta" para orientar o que vem depois.</div>';
     ['Entrada de pedidos','ERPs','Marketplaces e lojas'].forEach(function(gn){
       body+='<h3 class="sub sec">'+gn+'</h3><div class="grid">'+CONN.filter(function(c){return c.g===gn;}).map(function(c){
         return '<article class="card cn"><div class="top"><h3 class="disp">'+esc(c.nome)+'</h3><span class="stp on">Planilha: ativo</span></div>'
-         +(c.on?'<p>'+esc(c.d)+'</p>':'<p>Exporte os pedidos do '+esc(c.nome)+' em CSV e carregue aqui: o app reconhece as colunas e guarda a escolha.</p><p class="hint">Conexão direta por API: '+esc(c.d)+'</p>')
+         +(c.on?'<p>'+esc(c.d)+'</p>':'<p>Exporte os pedidos do '+esc(c.nome)+' em Excel (.xlsx) ou CSV e carregue aqui. O app reconhece as colunas'+(c.g==='Marketplaces e lojas'?', ignora canceladas e Full, e manda cada pacote para a gaiola certa':'')+'.</p>'+(CX[c.id]?'':'<p class="hint">Conexão direta por API: '+esc(c.d)+'</p>')+'')
          +(c.det?'<span class="chip" style="justify-self:start">Detecção por código ativa</span>':'')
          +connInfo(c.id)
-         +'<div class="acts"><button class="btn sm pri" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(S.maps&&S.maps[c.id]?'<button class="btn sm" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div>'
-         +(c.on?'':'<label class="interest"><input type="checkbox" data-act="interest" data-id="'+c.id+'"'+(S.interest[c.id]?' checked':'')+'> Quero a conexão direta ('+esc(c.st)+')</label>')
+         +'<div class="acts"><button class="btn sm pri" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(c.g==='Marketplaces e lojas'?'<button class="btn sm" data-act="go-etq">Importar etiquetas</button>':'')+(S.maps&&S.maps[c.id]?'<button class="btn sm" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div>'
+         +(CX[c.id]?cxCard(c.id):'')
+         +(c.on||CX[c.id]?'':'<label class="interest"><input type="checkbox" data-act="interest" data-id="'+c.id+'"'+(S.interest[c.id]?' checked':'')+'> Quero a conexão direta ('+esc(c.st)+')</label>')
          +'</article>';
       }).join('')+'</div>';
     });
@@ -1799,8 +1800,8 @@ function previewCSV(t){
 }
 function impPrevHTML(){
   var r=ui.impPrev;if(!r)return '';
-  function li(a){return a.slice(0,30).map(function(x){return '<li>Linha '+x[0]+': '+esc(x[1])+'</li>';}).join('')+(a.length>30?'<li>e mais '+(a.length-30)+'</li>':'');}
-  return '<div class="card formcard" style="margin-top:14px"><h3 class="disp">Prévia</h3><p><b>'+r.ok.length+'</b> pedidos prontos para entrar'+(r.prob.length?', <b>'+r.prob.length+'</b> linhas ficam de fora':'')+(r.warn.length?', <b>'+r.warn.length+'</b> com alerta':'')+'.</p>'
+  function li(a){return a.slice(0,30).map(function(x){return '<li>'+(x[0]?'Linha '+x[0]+': ':'')+esc(x[1])+'</li>';}).join('')+(a.length>30?'<li>e mais '+(a.length-30)+'</li>':'');}
+  return '<div class="card formcard" style="margin-top:14px"><h3 class="disp">Prévia</h3><p><b>'+r.ok.length+'</b> '+(r.ok.length===1?'pedido pronto':'pedidos prontos')+' para entrar'+(r.prob.length?', <b>'+r.prob.length+'</b> '+(r.prob.length===1?'aviso do que fica':'avisos do que fica')+' de fora':'')+(r.warn.length?', <b>'+r.warn.length+'</b> com alerta':'')+'.</p>'
    +(r.prob.length?'<details open><summary>Ficam de fora</summary><ul class="pl">'+li(r.prob)+'</ul></details>':'')
    +(r.warn.length?'<details><summary>Entram com alerta</summary><ul class="pl">'+li(r.warn)+'</ul></details>':'')
    +'<div class="acts"><button class="btn pri" data-act="imp-ok"'+(r.ok.length?'':' disabled')+'>Importar '+r.ok.length+' pedidos</button><button class="btn" data-act="imp-cancel">Cancelar</button></div></div>';
@@ -2099,25 +2100,37 @@ document.addEventListener('change',function(e){
 document.addEventListener('keydown',function(e){var t=e.target;if(e.key==='Enter'&&t&&t.getAttribute&&t.getAttribute('data-rast')){e.preventDefault();t.blur();}if(e.key==='Escape'&&ui.rastEd){ui.rastEd=null;render();}});
 
 /* ---------- Conectores por planilha: reconhece as colunas de cada sistema ---------- */
-var IMP_CAMPOS=[['pedido','Número do pedido',1],['codigo','Código bipado (etiqueta)',1],['produto','Produto',0],['sku','SKU do produto',0],['qtd','Quantidade',0],['canal','Canal / marketplace',0],['coleta','Coleta / gaiola',0],['rastreio','Código de rastreio',0]];
+var IMP_CAMPOS=[['pedido','Número do pedido',1],['codigo','Código bipado (etiqueta)',1],['produto','Produto',0],['sku','SKU do produto',0],['qtd','Quantidade',0],['canal','Canal / marketplace',0],['coleta','Coleta / gaiola',0],['rastreio','Código de rastreio',0],['status','Status do pedido',0]];
 var IMP_SIN={
-  pedido:['numero do pedido','n do pedido','no do pedido','id do pedido','pedido','order id','order_id','order number','order sn','numero da venda','n da venda','venda','numero'],
-  codigo:['codigo da etiqueta','etiqueta','codigo de barras','id do envio','shipment id','numero do envio','envio','codigo','tracking number','codigo de rastreamento','codigo de rastreio','rastreamento','rastreio'],
+  pedido:['n de venda','numero de venda','numero do pedido','n do pedido','no do pedido','id do pedido','pedido','order id','order_id','order number','order sn','numero da venda','n da venda','venda','numero'],
+  codigo:['codigo da etiqueta','etiqueta','codigo de barras','id do envio','shipment id','numero do envio','tracking number','codigo de rastreamento','codigo de rastreio','numero de rastreamento','numero de rastreio','rastreamento','rastreio','codigo'],
   produto:['descricao do produto','nome do produto','titulo do anuncio','produto','descricao','product name','item name','titulo','item'],
   sku:['codigo do produto','codigo sku','sku','sku do produto','seller sku','referencia'],
   qtd:['quantidade','qtd','qtde','quantity','unidades','qty'],
   canal:['canal de venda','marketplace','loja virtual','canal','loja','origem','plataforma'],
-  coleta:['forma de envio','metodo de envio','transportadora','logistica','servico de envio','coleta','gaiola','shipping option','envio por'],
-  rastreio:['codigo de rastreamento','codigo de rastreio','rastreamento','rastreio','tracking number','tracking code','objeto']
+  coleta:['forma de entrega','tipo de entrega','opcao de envio','forma de envio','metodo de envio','transportadora','logistica','servico de envio','coleta','gaiola','shipping option','envio por'],
+  rastreio:['codigo de rastreamento','codigo de rastreio','numero de rastreamento','numero de rastreio','rastreamento','rastreio','tracking number','tracking code','objeto'],
+  status:['status do pedido','situacao do pedido','status da venda','estado do pedido','status','situacao','estado','order status']
 };
+/* Preferência do código bipado por origem: ML imprime o ID do envio na etiqueta; Shopee, Amazon e Correios, o rastreio. */
+var IMP_COD={ml:['id do envio','numero do envio','n do envio','shipment id','codigo da etiqueta','etiqueta']};
 var IMP_ORIG={csv:{nome:'Planilha padrão do Skannio'},bling:{nome:'Bling'},tiny:{nome:'Tiny / Olist'},omie:{nome:'Omie'},ml:{nome:'Mercado Livre',canal:'Mercado Livre'},sp:{nome:'Shopee',canal:'Shopee'},am:{nome:'Amazon',canal:'Amazon'},mg:{nome:'Magalu',canal:'Magalu'},tt:{nome:'TikTok Shop',canal:'TikTok Shop'},sh:{nome:'Shein',canal:'Shein'},nv:{nome:'Nuvemshop',canal:'Loja própria'},out:{nome:'Outro sistema'}};
 function impNorm(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[º°ª#.:]/g,' ').replace(/[_\-\/]/g,' ').replace(/\s+/g,' ').trim();}
 function impSep(l){var c={';':0,',':0,'\t':0};for(var i=0;i<l.length;i++)if(c[l[i]]!=null)c[l[i]]++;return c['\t']>c[';']&&c['\t']>c[',']?'\t':c[';']>=c[',']&&c[';']?';':',';}
 function impLer(t){
   var lines=String(t||'').replace(/^﻿/,'').split(/\r?\n/).filter(function(l){return l.trim();});
   if(!lines.length)return null;
-  var sep=impSep(lines[0]),head=splitCSV(lines[0],sep).map(function(h){return h.trim();});
-  return {sep:sep,head:head,rows:lines.slice(1).map(function(l){return splitCSV(l,sep);})};
+  var sep=impSep(lines.slice(0,20).join('\n')),hi=0,best=-1;
+  for(var i=0;i<Math.min(lines.length,20);i++){
+    var cs=splitCSV(lines[i],sep).map(impNorm).filter(Boolean),sc=0;
+    if(cs.length<3)continue;
+    cs.forEach(function(c){Object.keys(IMP_SIN).some(function(k){if(IMP_SIN[k].some(function(w){return c===w||(w.length>=5&&c.indexOf(w)>=0);})){sc++;return true;}return false;});});
+    if(sc>best){best=sc;hi=i;}
+    if(sc>=3)break;
+  }
+  if(best<2)hi=0;
+  var head=splitCSV(lines[hi],sep).map(function(h){return h.trim();});
+  return {sep:sep,head:head,rows:lines.slice(hi+1).map(function(l){return splitCSV(l,sep);}).filter(function(r){return r.some(function(c){return String(c).trim();});})};
 }
 function impPadrao(head){var h=head.map(impNorm);return h[0]==='pedido'&&h[3]==='codigo';}
 function impAuto(head,src){
@@ -2125,7 +2138,7 @@ function impAuto(head,src){
   IMP_CAMPOS.forEach(function(f){var k=f[0];if(salvo[k]!=null){var ix=head.indexOf(salvo[k]);if(ix>=0){m[k]=ix;usado[ix]=1;}}});
   IMP_CAMPOS.forEach(function(f){
     var k=f[0];if(m[k]!=null)return;
-    var sin=IMP_SIN[k],best=-1,bs=0;
+    var sin=k==='codigo'&&IMP_COD[src]?IMP_COD[src].concat(IMP_SIN[k]):IMP_SIN[k],best=-1,bs=0;
     hn.forEach(function(h,i){if(usado[i]&&k!=='rastreio')return;sin.forEach(function(w,wi){var sc=h===w?100-wi:(h.indexOf(w)>=0?50-wi:0);if(sc>bs){bs=sc;best=i;}});});
     if(best>=0){m[k]=best;if(k!=='rastreio')usado[best]=1;}
   });
@@ -2139,27 +2152,41 @@ function impCanal(v,src){
   if(/nuvem|site|loja propria|propria/.test(n))return 'Loja própria';
   return (IMP_ORIG[src]||{}).canal||(v?String(v).trim():'');
 }
-function impConverter(){
-  var d=ui.impMap,m=d.m,src=d.src,ped={},ordem=[],avisos=0;
+var IMP_FORA=[[/cancel/,'cancelado'],[/devolv|reembols|return|refund/,'devolvido'],[/nao pago|aguardando pagamento|pendente de pagamento|unpaid|pagamento pendente/,'sem pagamento'],[/entregue|concluid|finalizad|delivered|completed/,'já entregue'],[/\benviad[oa]s?\b|\bshipped\b|em transito|a caminho/,'já enviado']];
+var IMP_FULL=/\bfull\b|fulfillment|\bfba\b|armazem|centro de distribuicao|mercado envios full/;
+function impColeta(v,canal){
+  var n=impNorm(v);if(!n)return '';
+  if(canal==='Mercado Livre'){if(/flex/.test(n))return 'ML Flex';if(/agencia|ponto|drop/.test(n))return 'ML Agência';if(/coleta|mercado envios|correios|padrao|normal/.test(n))return 'ML Coleta';}
+  if(canal==='Shopee'){if(/xpress|coleta/.test(n))return 'Shopee Xpress';if(/agencia|entrega direta|drop|ponto/.test(n))return 'Shopee Agência';}
+  if(canal==='Amazon'){if(/dba|amazon/.test(n))return 'Amazon DBA';}
+  return String(v).trim();
+}
+function impConverter(d){
+  d=d||ui.impMap;var m=d.m,src=d.src,pac={},ordem=[],multi=0,junt=0,fora={},full=0,semCod=0;
   function cel(r,k){return m[k]==null||m[k]===''?'':String(r[m[k]]==null?'':r[m[k]]).trim();}
   d.rows.forEach(function(r){
     var id=cel(r,'pedido');if(!id)return;
-    var sku=cel(r,'sku').toUpperCase(),p=sku?prodBySku(sku):null,prod=p?p.nome:(cel(r,'produto')||sku),q=Math.round(num(cel(r,'qtd'))),cod=cel(r,'codigo').toUpperCase().replace(/\s/g,'');
-    if(!(q>0))q=1;
-    var x=ped[id];
-    if(!x){x=ped[id]={id:id,canal:impCanal(cel(r,'canal'),src),cod:cod,coleta:cel(r,'coleta'),rast:cel(r,'rastreio').toUpperCase().replace(/\s/g,''),itens:{}};ordem.push(id);}
-    if(!x.cod&&cod)x.cod=cod;
+    var stt=impNorm(cel(r,'status'));
+    if(stt){for(var i=0;i<IMP_FORA.length;i++){if(IMP_FORA[i][0].test(stt)){fora[IMP_FORA[i][1]]=(fora[IMP_FORA[i][1]]||0)+1;return;}}}
+    var envio=cel(r,'coleta');if(IMP_FULL.test(impNorm(envio))){full++;return;}
+    var sku=cel(r,'sku').toUpperCase(),p=sku?prodBySku(sku):null,prod=p?p.nome:(cel(r,'produto')||sku||'Sem descrição'),q=Math.round(num(cel(r,'qtd'))),cod=cel(r,'codigo').toUpperCase().replace(/\s/g,'').replace(/\.0+$/,'');
+    if(!(q>0))q=1;if(!cod)semCod++;
+    var canal=impCanal(cel(r,'canal'),src)||detect(cod),key=cod||('#'+id),x=pac[key];
+    if(!x){x=pac[key]={ids:[],canal:canal,cod:cod,coleta:impColeta(envio,canal),rast:cel(r,'rastreio').toUpperCase().replace(/\s/g,''),itens:{}};ordem.push(key);}
+    if(x.ids.indexOf(id)<0)x.ids.push(id);
     x.itens[prod]=(x.itens[prod]||0)+q;
   });
   var out=['pedido;canal;produto;codigo;coleta;qtd;rastreio'];
   function lim(v){return String(v==null?'':v).replace(/[;\r\n"]/g,' ');}
-  ordem.forEach(function(id){
-    var x=ped[id],ks=Object.keys(x.itens),prod,q;
-    if(ks.length===1){prod=ks[0];q=x.itens[prod];}else{prod=ks.map(function(k){return x.itens[k]+'x '+k;}).join(' + ');q=1;avisos++;}
-    out.push([id,x.canal,prod,x.cod,x.coleta,q>1?q:'',x.rast].map(lim).join(';'));
+  ordem.forEach(function(k){
+    var x=pac[k],ks=Object.keys(x.itens),prod,q;
+    if(ks.length===1){prod=ks[0];q=x.itens[prod];}else{prod=ks.map(function(i){return x.itens[i]+'x '+i;}).join(' + ');q=1;multi++;}
+    if(x.ids.length>1)junt++;
+    out.push([x.ids[0],x.canal,prod+(x.ids.length>1?' (vendas '+x.ids.join(', ')+')':''),x.cod,x.coleta,q>1?q:'',x.rast].map(lim).join(';'));
   });
-  return {txt:out.join('\n'),multi:avisos};
+  return {txt:out.join('\n'),multi:multi,junt:junt,fora:fora,full:full,semCod:semCod};
 }
+
 function impMapHTML(){
   var d=ui.impMap;if(!d)return '';
   var op=[['','— não tem —']].concat(d.head.map(function(h,i){return [String(i),h||('Coluna '+(i+1))];}));
@@ -2180,17 +2207,76 @@ function impConferir(){
 function impAplicar(){
   var d=ui.impMap;if(!d)return;
   if(d.m.pedido==null||d.m.codigo==null){toast('Escolha as colunas do número do pedido e do código bipado.');return;}
-  S.maps=S.maps||{};var mm={};Object.keys(d.m).forEach(function(k){if(d.m[k]!=null)mm[k]=d.head[d.m[k]];});S.maps[d.src]=mm;save();
+  if(!d.api){S.maps=S.maps||{};var mm={};Object.keys(d.m).forEach(function(k){if(d.m[k]!=null)mm[k]=d.head[d.m[k]];});S.maps[d.src]=mm;save();}
   var c=impConverter(),r=previewCSV(c.txt);if(r.err){toast(r.err);return;}
-  if(c.multi)r.warn.unshift([0,c.multi+(c.multi===1?' pedido tem':' pedidos têm')+' mais de um produto: entram como um pacote só, sem reservar estoque']);
+  if(c.multi)r.warn.unshift([0,c.multi+(c.multi===1?' pacote tem':' pacotes têm')+' mais de um produto: entram como um pacote só, sem reservar estoque']);
+  if(c.junt)r.warn.unshift([0,c.junt+(c.junt===1?' pacote junta':' pacotes juntam')+' mais de uma venda com a mesma etiqueta (carrinho)']);
+  var fk=Object.keys(c.fora);if(fk.length)r.prob.unshift([0,'ignoradas pelo status: '+fk.map(function(k){return c.fora[k]+' '+k;}).join(', ')]);
+  if(c.full)r.prob.unshift([0,c.full+(c.full===1?' venda é':' vendas são')+' do Full/FBA: quem envia é o marketplace, não entra na expedição']);
+  if(d.extra)d.extra.forEach(function(x){r.prob.push(x);});
+  if(d.resta)r.warn.unshift([0,'faltam '+d.resta+' pedidos: busque de novo para trazer o restante']);
   r.src=d.src;ui.impMap=null;ui.impPrev=r;render();
+}
+function zipLer(buf){
+  var dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength),e=-1,i;
+  for(i=buf.length-22;i>=Math.max(0,buf.length-65600);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
+  if(e<0)throw new Error('zip');
+  var n=dv.getUint16(e+10,true),off=dv.getUint32(e+16,true),fs={},td=new TextDecoder();
+  for(var k=0;k<n;k++){
+    if(dv.getUint32(off,true)!==0x02014b50)break;
+    var met=dv.getUint16(off+10,true),csz=dv.getUint32(off+20,true),nl=dv.getUint16(off+28,true),el=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true),lo=dv.getUint32(off+42,true);
+    var nome=td.decode(buf.subarray(off+46,off+46+nl)),st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
+    fs[nome]={m:met,d:buf.subarray(st,st+csz)};off+=46+nl+el+cl;
+  }
+  return fs;
+}
+function zipTexto(f){
+  if(!f)return Promise.resolve('');
+  if(f.m===0)return Promise.resolve(new TextDecoder().decode(f.d));
+  if(typeof DecompressionStream==='undefined')return Promise.reject(new Error('Este navegador não abre .xlsx. Salve a planilha como CSV.'));
+  return new Response(new Blob([f.d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+}
+function xlsxParaTexto(buf){
+  var fs=zipLer(buf),nomes=Object.keys(fs),xml=function(t){return new DOMParser().parseFromString(t,'application/xml');};
+  return Promise.all([zipTexto(fs['xl/workbook.xml']),zipTexto(fs['xl/_rels/workbook.xml.rels']),zipTexto(fs['xl/sharedStrings.xml'])]).then(function(a){
+    var alvo='';
+    try{var sh=xml(a[0]).getElementsByTagName('sheet')[0],rid=sh&&(sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'));
+      [].forEach.call(xml(a[1]).getElementsByTagName('Relationship'),function(r){if(r.getAttribute('Id')===rid)alvo=r.getAttribute('Target');});}catch(x){}
+    if(alvo){alvo=alvo.replace(/^\//,'');if(alvo.indexOf('xl/')!==0)alvo='xl/'+alvo;}
+    if(!fs[alvo])alvo=nomes.filter(function(n){return /^xl\/worksheets\/sheet\d*\.xml$/.test(n);}).sort()[0];
+    var ss=a[2]?[].map.call(xml(a[2]).getElementsByTagName('si'),function(si){return [].map.call(si.getElementsByTagName('t'),function(t){return t.textContent;}).join('');}):[];
+    return zipTexto(fs[alvo]).then(function(t){
+      var linhas=[];
+      [].forEach.call(xml(t).getElementsByTagName('row'),function(row){
+        var vals=[];
+        [].forEach.call(row.getElementsByTagName('c'),function(c){
+          var ref=c.getAttribute('r')||'',col=0,mm=ref.match(/^[A-Z]+/);
+          if(mm)for(var i=0;i<mm[0].length;i++)col=col*26+(mm[0].charCodeAt(i)-64);
+          col=col?col-1:vals.length;
+          var tp=c.getAttribute('t'),v=c.getElementsByTagName('v')[0],val='';
+          if(tp==='s')val=v?(ss[Number(v.textContent)]||''):'';
+          else if(tp==='inlineStr'){val=[].map.call(c.getElementsByTagName('t'),function(x){return x.textContent;}).join('');}
+          else if(v){val=v.textContent;if(/e[+-]?\d+$/i.test(val)&&!isNaN(Number(val)))val=Number(val).toLocaleString('fullwide',{useGrouping:false,maximumFractionDigits:0});}
+          while(vals.length<col)vals.push('');vals[col]=val;
+        });
+        linhas.push(vals.map(function(x){x=String(x);return /[;"\n\r]/.test(x)?'"'+x.replace(/"/g,'""').replace(/[\r\n]+/g,' ')+'"':x;}).join(';'));
+      });
+      return linhas.join('\n');
+    });
+  });
 }
 function impArquivo(file){
   var fr=new FileReader();
   fr.onload=function(){
     var buf=new Uint8Array(fr.result),t;
+    function pronto(t){ui.impText=t;var el=$('#csv');if(el)el.value=t;toast('Arquivo carregado: '+file.name+'. Toque em Conferir.');}
+    if(buf[0]===0x50&&buf[1]===0x4B){
+      try{xlsxParaTexto(buf).then(pronto,function(x){toast(x&&x.message&&x.message.indexOf('navegador')>=0?x.message:'Não consegui ler esta planilha Excel. Salve como CSV e tente de novo.');});}catch(x){toast('Não consegui ler esta planilha Excel. Salve como CSV e tente de novo.');}
+      return;
+    }
+    if(/\.xls$/i.test(file.name)){toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');return;}
     try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(x){t=new TextDecoder('windows-1252').decode(buf);}
-    ui.impText=t;var el=$('#csv');if(el)el.value=t;toast('Arquivo carregado: '+file.name+'. Toque em Conferir.');
+    pronto(t);
   };
   fr.onerror=function(){toast('Não consegui ler o arquivo.');};
   fr.readAsArrayBuffer(file);
@@ -2337,6 +2423,16 @@ document.addEventListener('click',function(e){
     return;
   }
   if(a==='hist-view'){ui.histSel=Number(b.getAttribute('data-id'));render();return;}
+  var cid=b.getAttribute('data-id');
+  if(a==='cx-salvar'){cxSalvar(cid);return;}
+  if(a==='cx-aut'){cxAutorizar(cid);return;}
+  if(a==='cx-buscar'){cxBuscar(cid,false);return;}
+  if(a==='cx-ed'){ui.cxEd=cid;render();return;}
+  if(a==='cx-ed-x'){ui.cxEd='-'+cid;render();return;}
+  if(a==='cx-cb'){copiar(CX_CB,'Link de retorno copiado.');return;}
+  if(a==='cx-desc'){ui.confirm='cx:'+cid;render();return;}
+  if(a==='cx-desc-do'){ui.confirm=null;cxChamar({acao:'desconectar',conector:cid}).then(function(){toast('Conexão removida. As chaves foram apagadas da nuvem.');if(S.cxAuto)delete S.cxAuto[cid];save();cx.carregado=false;cxCarregar();},function(e){toast(e.message);});render();return;}
+  if(a==='go-etq'){ui.view='etq';ui.sub.etq='of';render();return;}
   if(a==='map-reset'){if(S.maps)delete S.maps[b.getAttribute('data-id')];save();render();toast('Colunas esquecidas. Na próxima importação o app reconhece de novo.');return;}
   if(a==='go-import'){ui.view='pedidos';ui.sub.pedidos='imp';var gi=b.getAttribute('data-id');if(gi&&IMP_ORIG[gi])ui.impSrc=gi;ui.impMap=null;ui.impPrev=null;render();return;}
   if(a==='reset-ask'||a==='empty-ask'){ui.confirm=a==='reset-ask'?'reset':'empty';render();return;}
@@ -2489,7 +2585,7 @@ window.addEventListener('hashchange',function(){if(me&&location.hash==='#tv')ope
 /* ---------- Nuvem (Supabase): conta, loja, equipe e sincronização ---------- */
 var NV_URL='https://muxmijnmvuixvdtrvnia.supabase.co',NV_KEY='sb_publishable_PT6P1GGBpoZTS9C8agGOWg_8aOMDFPz',NV_STORE='skannio.nuvem.v1';
 var NV_COLS={orders:'id',products:'sku',sales:'id',returns:'id',history:'id',fornecedores:'id',compras:'id',contas:'id',movs:null,scans:null,audit:null};
-var NV_FORA={_corrupt:1,lastImport:1,autoPrint:1};
+var NV_FORA={_corrupt:1,lastImport:1,autoPrint:1,cxAuto:1,cxUlt:1};
 var nv={cli:null,user:null,lojas:[],membros:[],convites:[],st:'off',msg:'',busy:false,ch:null,t:null,pend:false,aba:'entrar',conf:null,
   cfg:(function(){try{return JSON.parse(localStorage.getItem(NV_STORE))||{};}catch(e){return {};}})()};
 nv.cfg.snap=nv.cfg.snap||{};
@@ -2745,6 +2841,110 @@ function nvLoginLoja(id){
     return vai.then(function(){return nvEquipe();}).then(function(){if(me)render();});
   }).catch(function(x){var bt=$('#l_btn');if(bt)bt.disabled=false;ui.nvLojas=null;showLogin();showErr('#l_err',/Invalid login/i.test(String(x&&x.message))?'Usuário, e-mail ou senha incorretos.':nvErr(x));});
 }
+
+/* ---------- Conexão direta por API (Bling, Tiny, Mercado Livre) via função "conectores" na nuvem ---------- */
+var CX={
+  bling:{nome:'Bling',oauth:true,campos:[['client_id','Client ID'],['client_secret','Client Secret']],ajuda:'No Bling, crie um aplicativo em Central de extensões › Área do integrador, com o escopo de pedidos de venda. Copie o Client ID e o Client Secret para cá e use o link de retorno abaixo.'},
+  tiny:{nome:'Tiny / Olist',oauth:false,campos:[['token','Token da API']],ajuda:'No Tiny, gere o token em Configurações › E-commerce › Integrações › API (Token da API) e cole aqui.'},
+  ml:{nome:'Mercado Livre',oauth:true,campos:[['client_id','App ID (Client ID)'],['client_secret','Chave secreta (Client Secret)']],ajuda:'Crie um aplicativo em developers.mercadolivre.com.br com o link de retorno abaixo e permissão de leitura de vendas. Copie o App ID e a chave secreta para cá.'}
+};
+var CX_CB=NV_URL+'/functions/v1/conectores/callback';
+var cx={st:{},carregado:false,busy:'',carregando:false};
+function cxPronto(){return !!(nv.user&&nv.cfg&&nv.cfg.loja);}
+function cxCarregar(){
+  if(!cxPronto()||cx.carregando)return;cx.carregando=true;
+  nvCli().then(function(c){return c.from('conexoes').select('conector,status,conta,opcoes,tem_chaves,ultima_sync,erro').eq('loja_id',nv.cfg.loja);})
+   .then(function(r){cx.carregando=false;if(r&&!r.error){cx.st={};(r.data||[]).forEach(function(x){cx.st[x.conector]=x;});cx.carregado=true;if(ui.view==='int')render();}},function(){cx.carregando=false;});
+}
+function cxChamar(corpo){
+  return nvCli().then(function(c){return c.functions.invoke('conectores',{body:Object.assign({loja:nv.cfg.loja},corpo)});}).then(function(r){
+    if(r.error){var ctx=r.error.context;
+      if(ctx&&typeof ctx.json==='function')return ctx.json().then(function(j){throw new Error(j&&j.erro||'A nuvem não respondeu.');},function(e){throw new Error(e&&e.message&&e.message!=='Unexpected end of JSON input'?e.message:'A função de conexões ainda não está ativa na nuvem.');});
+      throw new Error(/Failed to send|fetch/i.test(r.error.message||'')?'Sem internet ou a função de conexões ainda não está ativa na nuvem.':r.error.message);}
+    if(r.data&&r.data.erro)throw new Error(r.data.erro);return r.data;
+  });
+}
+function cxConhecidos(){
+  var k={},t0=Date.now()-20*DAY;
+  S.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;});
+  (S.history||[]).forEach(function(h){if(h.closedAt>=t0)h.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;});});
+  return Object.keys(k).slice(0,5000);
+}
+function cxDados(id,r){
+  var head=['pedido','codigo','produto','sku','qtd','canal','coleta','rastreio','status'];
+  return {src:id,api:true,head:head,rows:(r.linhas||[]).map(function(l){return head.map(function(h){return l[h]==null?'':String(l[h]);});}),m:{pedido:0,codigo:1,produto:2,sku:3,qtd:4,canal:5,coleta:6,rastreio:7,status:8},
+    extra:[].concat(r.full?[[0,r.full+(r.full===1?' envio é':' envios são')+' do Full: quem envia é o Mercado Livre']]:[],r.fora?[[0,r.fora+(r.fora===1?' venda já saiu ou não está pronta':' vendas já saíram ou não estão prontas')+' para envio']]:[],r.pulados?[[0,r.pulados+(r.pulados===1?' pedido já estava':' pedidos já estavam')+' no Skannio']]:[]),
+    resta:r.restantes||0};
+}
+function cxBuscar(id,auto){
+  if(cx.busy)return;cx.busy=id;if(!auto)render();
+  cxChamar({acao:'pedidos',conector:id,conhecidos:cxConhecidos(),limite:auto?40:80}).then(function(r){
+    cx.busy='';var d=cxDados(id,r);
+    if(!d.rows.length){if(!auto)toast('Nenhum pedido novo no '+CX[id].nome+'.'+(r.pulados?' '+r.pulados+' já estavam aqui.':''));cxCarregar();if(!auto)render();return;}
+    if(auto){
+      var c=impConverter(d),pv=previewCSV(c.txt);if(pv.err||!pv.ok.length){cxCarregar();return;}
+      S.orders=S.orders.concat(pv.ok);S.connLog=S.connLog||{};S.connLog[id]={ts:Date.now(),n:pv.ok.length};save();renderTV();if(ui.view==='pedidos'||ui.view==='gaiolas'||ui.view==='painel')render();
+      toast(pv.ok.length+(pv.ok.length===1?' pedido novo':' pedidos novos')+' do '+CX[id].nome+'.'+(pv.prob.length?' Alguns ficaram de fora: importe à mão para ver.':''));cxCarregar();return;
+    }
+    ui.impMap=d;ui.view='pedidos';ui.sub.pedidos='imp';ui.impSrc=id;impAplicar();cxCarregar();
+  },function(e){cx.busy='';if(!auto){toast(e.message);render();}cxCarregar();});
+}
+function cxCard(id){
+  var d=CX[id];if(!d)return '';
+  if(!cxPronto())return '<div class="cxbox"><b>Conexão direta</b><p class="hint">Para buscar os pedidos sozinho, sem planilha, entre na nuvem do Skannio.</p><button class="btn sm" data-act="sub" data-view="int" data-id="n">Abrir Nuvem</button></div>';
+  if(!cx.carregado){cxCarregar();return '<div class="cxbox"><b>Conexão direta</b><p class="hint">Carregando…</p></div>';}
+  var st=cx.st[id]||{status:'pendente'},adm=me&&me.perfil==='admin',ed=ui.cxEd===id||(!st.tem_chaves&&adm&&ui.cxEd!=='-'+id),op=st.opcoes||{};
+  var chip=st.status==='conectado'?'<span class="stp on">Conectado'+(st.conta?': '+esc(st.conta):'')+'</span>':st.status==='erro'?'<span class="stp err">Com erro</span>':'<span class="stp">'+(st.tem_chaves&&d.oauth?'Falta autorizar':'Não conectado')+'</span>';
+  var h='<div class="cxbox"><div class="top"><b>Conexão direta</b>'+chip+'</div>';
+  if(st.status==='erro'&&st.erro)h+='<p class="hint err-t">'+esc(st.erro)+'</p>';
+  if(st.ultima_sync)h+='<p class="hint">Última busca: '+fmtTs(Date.parse(st.ultima_sync))+' às '+hhmm(Date.parse(st.ultima_sync))+'.</p>';
+  if(ed&&adm){
+    h+='<p class="hint">'+esc(d.ajuda)+'</p>'+(d.oauth?'<div class="cxcbw"><span class="hint">Link de retorno</span><code class="mono cxcb">'+esc(CX_CB)+'</code><button class="btn sm" data-act="cx-cb">Copiar link</button></div>':'')
+     +d.campos.map(function(f){return '<label class="field"><span>'+f[1]+'</span><input type="password" autocomplete="off" data-cx="'+id+'" data-k="'+f[0]+'" placeholder="'+(st.tem_chaves?'Salva. Deixe em branco para manter':'')+'"></label>';}).join('')
+     +(id==='bling'?'<label class="field"><span>Situações a buscar <span class="hint">(IDs do Bling, separados por vírgula)</span></span><input data-cxo="situacoes" value="'+esc(op.situacoes||'6,15')+'"></label><label class="field"><span>Lojas do Bling <span class="hint">(uma por linha: id da loja = canal)</span></span><textarea class="csv" style="min-height:70px" data-cxo="lojas" placeholder="203456789=Mercado Livre">'+esc(Object.keys(op.lojas||{}).map(function(k){return k+'='+op.lojas[k];}).join('\n'))+'</textarea></label>':'')
+     +'<div class="acts"><button class="btn sm pri" data-act="cx-salvar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(d.oauth?'Salvar':'Salvar e testar')+'</button>'+(st.tem_chaves?'<button class="btn sm" data-act="cx-ed-x" data-id="'+id+'">Fechar</button>':'')+'</div>';
+  }else if(!st.tem_chaves){
+    h+='<p class="hint">Peça ao administrador da loja para conectar.</p>';
+  }
+  if(st.tem_chaves&&!ed){
+    h+='<div class="acts">'
+     +(st.status!=='conectado'&&d.oauth&&adm?'<button class="btn sm pri" data-act="cx-aut" data-id="'+id+'">Autorizar no '+esc(d.nome)+'</button>':'')
+     +(st.status==='conectado'||!d.oauth?'<button class="btn sm pri" data-act="cx-buscar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(cx.busy===id?'Buscando…':'Buscar pedidos agora')+'</button>':'')
+     +(adm?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">Alterar chaves</button>':'')
+     +(adm?(ui.confirm==='cx:'+id?'<button class="btn sm bad" data-act="cx-desc-do" data-id="'+id+'">Desconectar mesmo</button>':'<button class="btn sm" data-act="cx-desc" data-id="'+id+'">Desconectar</button>'):'')
+     +'</div>';
+    if(st.status==='conectado')h+='<label class="interest"><input type="checkbox" data-cxauto="'+id+'"'+(S.cxAuto&&S.cxAuto[id]?' checked':'')+'> Buscar sozinho a cada 15 min neste aparelho</label>';
+  }
+  return h+'</div>';
+}
+function cxSalvar(id){
+  var seg={},op={};
+  [].forEach.call(document.querySelectorAll('[data-cx="'+id+'"]'),function(i){if(i.value.trim())seg[i.getAttribute('data-k')]=i.value.trim();});
+  if(id==='bling'){var si=document.querySelector('[data-cxo=situacoes]'),lj=document.querySelector('[data-cxo=lojas]');op.situacoes=si?si.value.replace(/[^\d,]/g,''):'6,15';op.lojas={};
+    if(lj)lj.value.split(/\n/).forEach(function(l){var p=l.split('=');if(p.length>=2&&p[0].trim())op.lojas[p[0].replace(/\D/g,'')]=p.slice(1).join('=').trim();});}
+  var st=cx.st[id]||{};
+  if(!st.tem_chaves&&CX[id].campos.some(function(f){return !seg[f[0]];})){toast('Preencha '+CX[id].campos.map(function(f){return f[1];}).join(' e ')+'.');return;}
+  cx.busy=id;render();
+  cxChamar({acao:'salvar',conector:id,segredos:seg,opcoes:id==='bling'?op:undefined}).then(function(r){
+    cx.busy='';ui.cxEd='-'+id;toast(id==='tiny'?'Tiny conectado.':'Chaves salvas. Agora toque em Autorizar.');cx.carregado=false;cxCarregar();render();
+  },function(e){cx.busy='';toast(e.message);cx.carregado=false;cxCarregar();render();});
+}
+function cxAutorizar(id){
+  var w=window.open('about:blank','_blank');
+  cxChamar({acao:'autorizar',conector:id}).then(function(r){
+    if(w&&!w.closed)w.location.href=r.url;else window.location.href=r.url;
+    toast('Autorize na janela que abriu. Depois volte aqui.');
+  },function(e){if(w&&!w.closed)w.close();toast(e.message);});
+}
+window.addEventListener('message',function(e){if(e.data&&e.data.skannio==='conexao'){cx.carregado=false;cxCarregar();}});
+window.addEventListener('focus',function(){if(ui.view==='int'&&cxPronto()){cx.carregado=false;cxCarregar();}});
+setInterval(function(){
+  if(!me||!cxPronto()||!S.cxAuto||document.hidden)return;
+  Object.keys(S.cxAuto).forEach(function(id){var st=cx.st[id];if(!S.cxAuto[id]||!st||st.status!=='conectado')return;
+    S.cxUlt=S.cxUlt||{};if(Date.now()-(S.cxUlt[id]||0)<15*60000)return;S.cxUlt[id]=Date.now();cxBuscar(id,true);});
+},60000);
+document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var k=t.getAttribute('data-cxauto');if(k){S.cxAuto=S.cxAuto||{};S.cxAuto[k]=t.checked;S.cxUlt=S.cxUlt||{};S.cxUlt[k]=t.checked?0:Date.now();save();toast(t.checked?'Vai buscar pedidos do '+CX[k].nome+' a cada 15 min enquanto o app estiver aberto.':'Busca automática desligada.');}});
+
 /* ---------- Início ---------- */
 net();
 users=loadUsers();
