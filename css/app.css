@@ -421,3 +421,16 @@ form.scan .camb{justify-self:start;margin-top:8px}
 .nvpill.sync{color:var(--warn,#9a6700);border-color:currentColor}
 .nvpill.err{color:var(--bad,#cf222e);border-color:currentColor}
 .nvpill.offline,.nvpill.off{opacity:.75}
+/* Impressão automática, coleta e contadores */
+.apc .aph{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.apc .apsw{display:inline-flex;gap:8px;align-items:center;font-weight:600;cursor:pointer}
+.apc .apsw input{width:20px;height:20px;accent-color:var(--ink)}
+.apc .apmin{display:inline-flex;gap:8px;align-items:center}
+.apc .apmin input{width:84px}
+.apc details{margin-top:8px}
+.apc{margin-bottom:14px}
+.colinf{margin-top:6px}
+.tv-cont{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
+.tv-cont div{border:2px solid currentColor;border-radius:14px;padding:10px 14px;display:flex;flex-direction:column}
+.tv-cont span{font-size:clamp(14px,1.4vw,20px);opacity:.8}
+.tv-cont b{font-size:clamp(28px,3.6vw,56px);line-height:1.05}
