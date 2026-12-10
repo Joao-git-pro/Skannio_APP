@@ -358,9 +358,10 @@ function viewPedidos(){
      +'<div class="tbl-wrap"><table><thead><tr><th>Pedido</th><th>Canal</th><th>Produto</th><th>Código</th><th>Gaiola</th><th>Rastreio</th><th>Status</th></tr></thead><tbody id="tbody">'+r.html+'</tbody></table></div>';
   }else{
     body='<div class="card formcard"><h3 class="disp">Importar de planilha</h3>'
-     +'<p class="hint">Cole as linhas exportadas do Bling, do Tiny ou do Excel, na ordem pedido, canal, produto, código, coleta, quantidade e rastreio (as duas últimas opcionais), separadas por ponto e vírgula ou vírgula. Canal e coleta podem ficar em branco: o app descobre pelo código.</p>'
-     +'<textarea class="csv" id="csv" aria-label="Pedidos em CSV" placeholder="pedido;canal;produto;codigo;coleta"></textarea>'
-     +'<div class="acts"><button class="btn pri" data-act="imp-do">Conferir antes de importar</button><button class="btn" data-act="imp-model">Usar modelo</button><label class="btn" for="csvFile" style="cursor:pointer">Carregar arquivo .csv</label><input id="csvFile" type="file" accept=".csv,.txt,text/csv,text/plain" hidden></div></div>'+impPrevHTML()+impUndoHTML();
+     +'<label class="field" style="max-width:360px"><span>De onde vem a planilha</span><select id="impSrc">'+opts(Object.keys(IMP_ORIG).map(function(k){return [k,IMP_ORIG[k].nome];}),ui.impSrc||'csv')+'</select></label>'
+     +'<p class="hint">Carregue o CSV exportado do seu ERP ou marketplace, ou cole as linhas. Se a planilha tiver cabeçalho, o app reconhece as colunas sozinho. Sem cabeçalho, use a ordem pedido, canal, produto, código, coleta, quantidade e rastreio.</p>'
+     +'<textarea class="csv" id="csv" aria-label="Pedidos em CSV" placeholder="pedido;canal;produto;codigo;coleta">'+esc(ui.impText||'')+'</textarea>'
+     +'<div class="acts"><button class="btn pri" data-act="imp-do">Conferir antes de importar</button><button class="btn" data-act="imp-model">Usar modelo</button><label class="btn" for="csvFile" style="cursor:pointer">Carregar arquivo .csv</label><input id="csvFile" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></div></div>'+impMapHTML()+impPrevHTML()+impUndoHTML();
   }
   return head('Pedidos do dia','Cada linha é um pacote. O app só aceita bipar o que está nesta lista.')+subs('pedidos',[['l','Lista'],['imp','Importar']])+body;
 }
@@ -445,12 +446,15 @@ function viewInt(){
   var s=cur('int','c'),body='';
   if(s==='n')body=nvView();
   else if(s==='c'){
-    body='<div class="note"><b>Situação desta versão.</b> Ela roda no navegador e guarda tudo neste aparelho. As conexões por API com login (Bling, Mercado Livre, Shopee) precisam do servidor descrito no projeto, que guarda as chaves fora do app. Marque o que você quer primeiro: a lista orienta a ordem de construção.</div>';
+    body='<div class="note"><b>Situação desta versão.</b> Todo sistema que exporta planilha já funciona: escolha a origem, carregue o CSV e o app reconhece as colunas. A conexão direta por API (sem planilha) precisa de um servidor que guarde as chaves fora do app. Marque "Quero a conexão direta" nas que você mais usa: a lista orienta a ordem de construção.</div>';
     ['Entrada de pedidos','ERPs','Marketplaces e lojas'].forEach(function(gn){
       body+='<h3 class="sub sec">'+gn+'</h3><div class="grid">'+CONN.filter(function(c){return c.g===gn;}).map(function(c){
-        return '<article class="card cn"><div class="top"><h3 class="disp">'+esc(c.nome)+'</h3><span class="stp'+(c.on?' on':'')+'">'+esc(c.st)+'</span></div><p>'+esc(c.d)+'</p>'
+        return '<article class="card cn"><div class="top"><h3 class="disp">'+esc(c.nome)+'</h3><span class="stp on">Planilha: ativo</span></div>'
+         +(c.on?'<p>'+esc(c.d)+'</p>':'<p>Exporte os pedidos do '+esc(c.nome)+' em CSV e carregue aqui: o app reconhece as colunas e guarda a escolha.</p><p class="hint">Conexão direta por API: '+esc(c.d)+'</p>')
          +(c.det?'<span class="chip" style="justify-self:start">Detecção por código ativa</span>':'')
-         +(c.on?'<button class="btn sm" data-act="go-import" style="justify-self:start">Importar agora</button>':'<label class="interest"><input type="checkbox" data-act="interest" data-id="'+c.id+'"'+(S.interest[c.id]?' checked':'')+'> Quero usar</label>')
+         +connInfo(c.id)
+         +'<div class="acts"><button class="btn sm pri" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(S.maps&&S.maps[c.id]?'<button class="btn sm" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div>'
+         +(c.on?'':'<label class="interest"><input type="checkbox" data-act="interest" data-id="'+c.id+'"'+(S.interest[c.id]?' checked':'')+'> Quero a conexão direta ('+esc(c.st)+')</label>')
          +'</article>';
       }).join('')+'</div>';
     });
@@ -2093,6 +2097,110 @@ document.addEventListener('change',function(e){
   if(t.getAttribute('data-ap')==='conf'){apCfg().conf=t.checked;save();render();toast(t.checked?'Vai imprimir a etiqueta interna de cada pedido conferido.':'Impressão ao conferir desligada.');}
 });
 document.addEventListener('keydown',function(e){var t=e.target;if(e.key==='Enter'&&t&&t.getAttribute&&t.getAttribute('data-rast')){e.preventDefault();t.blur();}if(e.key==='Escape'&&ui.rastEd){ui.rastEd=null;render();}});
+
+/* ---------- Conectores por planilha: reconhece as colunas de cada sistema ---------- */
+var IMP_CAMPOS=[['pedido','Número do pedido',1],['codigo','Código bipado (etiqueta)',1],['produto','Produto',0],['sku','SKU do produto',0],['qtd','Quantidade',0],['canal','Canal / marketplace',0],['coleta','Coleta / gaiola',0],['rastreio','Código de rastreio',0]];
+var IMP_SIN={
+  pedido:['numero do pedido','n do pedido','no do pedido','id do pedido','pedido','order id','order_id','order number','order sn','numero da venda','n da venda','venda','numero'],
+  codigo:['codigo da etiqueta','etiqueta','codigo de barras','id do envio','shipment id','numero do envio','envio','codigo','tracking number','codigo de rastreamento','codigo de rastreio','rastreamento','rastreio'],
+  produto:['descricao do produto','nome do produto','titulo do anuncio','produto','descricao','product name','item name','titulo','item'],
+  sku:['codigo do produto','codigo sku','sku','sku do produto','seller sku','referencia'],
+  qtd:['quantidade','qtd','qtde','quantity','unidades','qty'],
+  canal:['canal de venda','marketplace','loja virtual','canal','loja','origem','plataforma'],
+  coleta:['forma de envio','metodo de envio','transportadora','logistica','servico de envio','coleta','gaiola','shipping option','envio por'],
+  rastreio:['codigo de rastreamento','codigo de rastreio','rastreamento','rastreio','tracking number','tracking code','objeto']
+};
+var IMP_ORIG={csv:{nome:'Planilha padrão do Skannio'},bling:{nome:'Bling'},tiny:{nome:'Tiny / Olist'},omie:{nome:'Omie'},ml:{nome:'Mercado Livre',canal:'Mercado Livre'},sp:{nome:'Shopee',canal:'Shopee'},am:{nome:'Amazon',canal:'Amazon'},mg:{nome:'Magalu',canal:'Magalu'},tt:{nome:'TikTok Shop',canal:'TikTok Shop'},sh:{nome:'Shein',canal:'Shein'},nv:{nome:'Nuvemshop',canal:'Loja própria'},out:{nome:'Outro sistema'}};
+function impNorm(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[º°ª#.:]/g,' ').replace(/[_\-\/]/g,' ').replace(/\s+/g,' ').trim();}
+function impSep(l){var c={';':0,',':0,'\t':0};for(var i=0;i<l.length;i++)if(c[l[i]]!=null)c[l[i]]++;return c['\t']>c[';']&&c['\t']>c[',']?'\t':c[';']>=c[',']&&c[';']?';':',';}
+function impLer(t){
+  var lines=String(t||'').replace(/^﻿/,'').split(/\r?\n/).filter(function(l){return l.trim();});
+  if(!lines.length)return null;
+  var sep=impSep(lines[0]),head=splitCSV(lines[0],sep).map(function(h){return h.trim();});
+  return {sep:sep,head:head,rows:lines.slice(1).map(function(l){return splitCSV(l,sep);})};
+}
+function impPadrao(head){var h=head.map(impNorm);return h[0]==='pedido'&&h[3]==='codigo';}
+function impAuto(head,src){
+  var hn=head.map(impNorm),m={},usado={},salvo=(S.maps||{})[src]||{};
+  IMP_CAMPOS.forEach(function(f){var k=f[0];if(salvo[k]!=null){var ix=head.indexOf(salvo[k]);if(ix>=0){m[k]=ix;usado[ix]=1;}}});
+  IMP_CAMPOS.forEach(function(f){
+    var k=f[0];if(m[k]!=null)return;
+    var sin=IMP_SIN[k],best=-1,bs=0;
+    hn.forEach(function(h,i){if(usado[i]&&k!=='rastreio')return;sin.forEach(function(w,wi){var sc=h===w?100-wi:(h.indexOf(w)>=0?50-wi:0);if(sc>bs){bs=sc;best=i;}});});
+    if(best>=0){m[k]=best;if(k!=='rastreio')usado[best]=1;}
+  });
+  if(m.codigo==null&&m.rastreio!=null)m.codigo=m.rastreio;
+  return m;
+}
+function impCanal(v,src){
+  var n=impNorm(v);
+  if(/mercado|meli|\bml\b/.test(n))return 'Mercado Livre';if(/shopee/.test(n))return 'Shopee';if(/amazon/.test(n))return 'Amazon';
+  if(/magalu|magazine/.test(n))return 'Magalu';if(/tiktok/.test(n))return 'TikTok Shop';if(/shein/.test(n))return 'Shein';
+  if(/nuvem|site|loja propria|propria/.test(n))return 'Loja própria';
+  return (IMP_ORIG[src]||{}).canal||(v?String(v).trim():'');
+}
+function impConverter(){
+  var d=ui.impMap,m=d.m,src=d.src,ped={},ordem=[],avisos=0;
+  function cel(r,k){return m[k]==null||m[k]===''?'':String(r[m[k]]==null?'':r[m[k]]).trim();}
+  d.rows.forEach(function(r){
+    var id=cel(r,'pedido');if(!id)return;
+    var sku=cel(r,'sku').toUpperCase(),p=sku?prodBySku(sku):null,prod=p?p.nome:(cel(r,'produto')||sku),q=Math.round(num(cel(r,'qtd'))),cod=cel(r,'codigo').toUpperCase().replace(/\s/g,'');
+    if(!(q>0))q=1;
+    var x=ped[id];
+    if(!x){x=ped[id]={id:id,canal:impCanal(cel(r,'canal'),src),cod:cod,coleta:cel(r,'coleta'),rast:cel(r,'rastreio').toUpperCase().replace(/\s/g,''),itens:{}};ordem.push(id);}
+    if(!x.cod&&cod)x.cod=cod;
+    x.itens[prod]=(x.itens[prod]||0)+q;
+  });
+  var out=['pedido;canal;produto;codigo;coleta;qtd;rastreio'];
+  function lim(v){return String(v==null?'':v).replace(/[;\r\n"]/g,' ');}
+  ordem.forEach(function(id){
+    var x=ped[id],ks=Object.keys(x.itens),prod,q;
+    if(ks.length===1){prod=ks[0];q=x.itens[prod];}else{prod=ks.map(function(k){return x.itens[k]+'x '+k;}).join(' + ');q=1;avisos++;}
+    out.push([id,x.canal,prod,x.cod,x.coleta,q>1?q:'',x.rast].map(lim).join(';'));
+  });
+  return {txt:out.join('\n'),multi:avisos};
+}
+function impMapHTML(){
+  var d=ui.impMap;if(!d)return '';
+  var op=[['','— não tem —']].concat(d.head.map(function(h,i){return [String(i),h||('Coluna '+(i+1))];}));
+  var ex=d.rows.slice(0,3);
+  return '<div class="card formcard" style="margin-top:14px"><h3 class="disp">Colunas da planilha'+(d.src&&IMP_ORIG[d.src]?' do '+esc(IMP_ORIG[d.src].nome):'')+'</h3>'
+   +'<p class="hint">O app achou '+d.rows.length+' linhas e reconheceu as colunas abaixo. Corrija o que estiver errado. A escolha fica salva para a próxima importação desta origem.</p>'
+   +'<div class="form3">'+IMP_CAMPOS.map(function(f){var v=d.m[f[0]];return '<label class="field"><span>'+f[1]+(f[2]?' *':'')+'</span><select data-impm="'+f[0]+'">'+opts(op,v==null?'':String(v))+'</select>'+(v!=null&&ex[0]?'<small class="hint">Ex.: '+esc(String(ex[0][v]||'').slice(0,40))+'</small>':'')+'</label>';}).join('')+'</div>'
+   +'<p class="hint">Linhas do mesmo pedido viram um pacote só. Com SKU cadastrado, o pedido reserva estoque e entra na separação.</p>'
+   +'<div class="acts"><button class="btn pri" data-act="impm-ok">Aplicar e conferir</button><button class="btn" data-act="impm-x">Cancelar</button></div></div>';
+}
+function impConferir(){
+  var t=$('#csv')?$('#csv').value:'';ui.impText=t;var src=ui.impSrc||'csv',d=impLer(t);
+  if(!d){toast('Cole ou carregue a planilha de pedidos.');return;}
+  var temCab=d.head.some(function(h){return /[a-zA-ZÀ-ú]{3,}/.test(h)&&!/^[A-Z]{2}\d{6,}/.test(h);});
+  if(temCab&&!impPadrao(d.head)){ui.impPrev=null;ui.impMap={src:src,head:d.head,rows:d.rows,m:impAuto(d.head,src)};render();return;}
+  var r=previewCSV(t);if(r.err){toast(r.err);return;}ui.impMap=null;ui.impPrev=r;render();
+}
+function impAplicar(){
+  var d=ui.impMap;if(!d)return;
+  if(d.m.pedido==null||d.m.codigo==null){toast('Escolha as colunas do número do pedido e do código bipado.');return;}
+  S.maps=S.maps||{};var mm={};Object.keys(d.m).forEach(function(k){if(d.m[k]!=null)mm[k]=d.head[d.m[k]];});S.maps[d.src]=mm;save();
+  var c=impConverter(),r=previewCSV(c.txt);if(r.err){toast(r.err);return;}
+  if(c.multi)r.warn.unshift([0,c.multi+(c.multi===1?' pedido tem':' pedidos têm')+' mais de um produto: entram como um pacote só, sem reservar estoque']);
+  r.src=d.src;ui.impMap=null;ui.impPrev=r;render();
+}
+function impArquivo(file){
+  var fr=new FileReader();
+  fr.onload=function(){
+    var buf=new Uint8Array(fr.result),t;
+    try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(x){t=new TextDecoder('windows-1252').decode(buf);}
+    ui.impText=t;var el=$('#csv');if(el)el.value=t;toast('Arquivo carregado: '+file.name+'. Toque em Conferir.');
+  };
+  fr.onerror=function(){toast('Não consegui ler o arquivo.');};
+  fr.readAsArrayBuffer(file);
+}
+function connInfo(id){var l=(S.connLog||{})[id];return l?'<p class="hint">Última importação: '+fmtTs(l.ts)+' às '+hhmm(l.ts)+', '+l.n+(l.n===1?' pedido':' pedidos')+'.</p>':'';}
+document.addEventListener('change',function(e){
+  var t=e.target;if(!me||!t.getAttribute)return;
+  var k=t.getAttribute('data-impm');if(k&&ui.impMap){ui.impMap.m[k]=t.value===''?null:Number(t.value);render();return;}
+  if(t.id==='impSrc'){ui.impSrc=t.value;ui.impText=$('#csv')?$('#csv').value:ui.impText;return;}
+});
 /* Romaneio impresso */
 function romPrint(date,orders){
   if(!orders.length){toast('Nenhum pacote conferido.');return;}
@@ -2152,7 +2260,7 @@ document.addEventListener('click',function(e){
   if(a==='scan-pick'){scan(b.getAttribute('data-code'),id);focusScan();return;}
   if(a==='ped-back'){voltarEtapa(id);return;}
   if(a==='tbl-csv'){tblCsv();return;}
-  if(a==='imp-ok'){var r=ui.impPrev;if(!r)return;S.orders=S.orders.concat(r.ok);S.lastImport={ts:Date.now(),ids:r.ok.map(function(o){return o.id;})};ui.impPrev=null;save();ui.sub.pedidos='l';render();toast(r.ok.length+' pedidos importados');return;}
+  if(a==='imp-ok'){var r=ui.impPrev;if(!r)return;S.orders=S.orders.concat(r.ok);S.connLog=S.connLog||{};S.connLog[r.src||ui.impSrc||'csv']={ts:Date.now(),n:r.ok.length};ui.impText='';S.lastImport={ts:Date.now(),ids:r.ok.map(function(o){return o.id;})};ui.impPrev=null;save();ui.sub.pedidos='l';render();toast(r.ok.length+' pedidos importados');return;}
   if(a==='imp-cancel'){ui.impPrev=null;render();return;}
   if(a==='imp-undo'){var li=S.lastImport;if(!li)return;var n0=S.orders.length;S.orders=S.orders.filter(function(o){return !(li.ids.indexOf(o.id)>=0&&o.etapa===0);});var rem=n0-S.orders.length;S.lastImport=null;save();render();toast(rem+' pedidos removidos');return;}
   if(a==='pa-yes'){printAnswer(true);return;}
@@ -2212,7 +2320,9 @@ document.addEventListener('click',function(e){
   if(a==='sim-bad'){scan('0000000000X');focusScan();return;}
   if(a==='msg-del'){S.messages.splice(Number(b.getAttribute('data-i')),1);save();render();return;}
   if(a==='imp-model'){$('#csv').value=MODELO;return;}
-  if(a==='imp-do'){var r=previewCSV($('#csv').value);if(r.err){toast(r.err);return;}ui.impPrev=r;render();return;}
+  if(a==='imp-do'){impConferir();return;}
+  if(a==='impm-ok'){impAplicar();return;}
+  if(a==='impm-x'){ui.impMap=null;render();return;}
   if(a==='close-ask'){ui.confirm='close';render();return;}
   if(a==='close-cancel'){ui.confirm=null;render();return;}
   if(a==='close-do'){
@@ -2227,7 +2337,8 @@ document.addEventListener('click',function(e){
     return;
   }
   if(a==='hist-view'){ui.histSel=Number(b.getAttribute('data-id'));render();return;}
-  if(a==='go-import'){ui.view='pedidos';ui.sub.pedidos='imp';render();return;}
+  if(a==='map-reset'){if(S.maps)delete S.maps[b.getAttribute('data-id')];save();render();toast('Colunas esquecidas. Na próxima importação o app reconhece de novo.');return;}
+  if(a==='go-import'){ui.view='pedidos';ui.sub.pedidos='imp';var gi=b.getAttribute('data-id');if(gi&&IMP_ORIG[gi])ui.impSrc=gi;ui.impMap=null;ui.impPrev=null;render();return;}
   if(a==='reset-ask'||a==='empty-ask'){ui.confirm=a==='reset-ask'?'reset':'empty';render();return;}
   if(a==='empty-ask-top'){ui.view='int';ui.sub.int='d';ui.confirm='empty';render();return;}
   if(a==='reset-do'){var s=seed();S.orders=s.orders;S.products=s.products;S.sales=s.sales;S.returns=s.returns;S.movs=s.movs;S.scans=[];S.sample=true;S.fornecedores=null;gNorm();ui.res=null;ui.confirm=null;freshModels();save();render();renderTV();return;}
@@ -2283,7 +2394,7 @@ document.addEventListener('change',function(e){
   if(t.getAttribute&&t.getAttribute('data-act')==='entqty'){var li=ui.ent[Number(t.getAttribute('data-i'))];if(li){li.qtd=Math.max(1,Math.round(Number(t.value))||1);render();}return;}
   if(t.id==='stf'){ui.st=t.value;var r=rowsHTML();$('#tbody').innerHTML=r.html;$('#cnt').textContent=r.total+' pedidos'+(r.total>150?' (mostrando 150)':'');return;}
   if(t.getAttribute&&t.getAttribute('data-act')==='interest'){S.interest[t.getAttribute('data-id')]=t.checked;save();return;}
-  if(t.id==='csvFile'&&t.files&&t.files[0]){var fr=new FileReader();fr.onload=function(){$('#csv').value=String(fr.result||'');};fr.readAsText(t.files[0]);}
+  if(t.id==='csvFile'&&t.files&&t.files[0]){impArquivo(t.files[0]);t.value='';}
 });
 document.addEventListener('input',function(e){
   var t=e.target;
