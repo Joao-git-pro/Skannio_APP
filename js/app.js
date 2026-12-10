@@ -1265,39 +1265,30 @@ function paintMascot(){
   if(e&&!e.firstChild)e.innerHTML=esteiraSVG();
   if(b&&!b.firstChild)b.innerHTML=astro('normal','head');
 }
-var loginModo='local';
+var loginModo='criar';
 function showLogin(){
   closeTV();me=null;
   paintMascot();
   $('#shell').hidden=true;$('#login').hidden=false;
-  var first=users.length===0;
-  var tabs='<div class="acts ltabs" style="margin-bottom:4px"><button type="button" class="btn sm'+(loginModo==='local'?' pri':'')+'" data-act="lmodo" data-v="local">'+(first?'Criar conta':'Usuário do aparelho')+'</button><button type="button" class="btn sm'+(loginModo==='nuvem'?' pri':'')+'" data-act="lmodo" data-v="nuvem">'+(first?'Já tenho conta':'Entrar com e-mail')+'</button></div>';
-  if(loginModo==='nuvem'){
-    $('#lcard').innerHTML=tabs+'<div><h1 class="disp">Entrar com sua conta</h1><p class="hint" style="margin-top:6px">Use o e-mail e a senha da conta da nuvem. Os dados da sua loja descem para este aparelho.</p></div>'
-      +(ui.nvLojas?'<div class="acts" style="flex-direction:column;align-items:stretch">'+ui.nvLojas.map(function(l){return '<button class="btn" type="button" data-act="nvl-loja" data-id="'+esc(l.id)+'">'+esc(l.nome)+'</button>';}).join('')+'</div><p class="hint">Escolha a loja deste aparelho.</p>'
-      :'<form id="nvLoginForm" data-form="nvlogin" novalidate>'
-      +'<label class="field"><span>E-mail</span><input id="nl_email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"></label>'
-      +'<label class="field"><span>Senha</span><span class="pw"><input id="nl_pw" type="password" autocomplete="current-password"><button class="btn" type="button" data-act="showpw2">Mostrar</button></span></label>'
-      +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Entrar</button></form>');
-    $('#lnote').textContent='Não tem conta na nuvem? Toque em '+(first?'Criar conta':'Usuário do aparelho')+' e depois ative a nuvem em Integrações.';
-    var f0=$('#nl_email');if(f0)f0.focus();return;
-  }
-  $('#lcard').innerHTML=tabs+(first
-   ?'<div><h1 class="disp">Crie o administrador</h1><p class="hint" style="margin-top:6px">É a conta que cadastra a equipe e fecha o dia.</p></div>'
+  var first=users.length===0,criar=first&&loginModo==='criar';
+  var tabs=first?'<div class="acts ltabs" style="margin-bottom:4px"><button type="button" class="btn sm'+(criar?' pri':'')+'" data-act="lmodo" data-v="criar">Criar conta</button><button type="button" class="btn sm'+(criar?'':' pri')+'" data-act="lmodo" data-v="entrar">Já tenho conta</button></div>':'';
+  var lojas=ui.nvLojas?'<div><h1 class="disp">Escolha a loja</h1><p class="hint" style="margin-top:6px">Sua conta está em mais de uma loja. Qual vai usar neste aparelho?</p></div><div class="acts" style="flex-direction:column;align-items:stretch">'+ui.nvLojas.map(function(l){return '<button class="btn" type="button" data-act="nvl-loja" data-id="'+esc(l.id)+'">'+esc(l.nome)+'</button>';}).join('')+'</div>':'';
+  $('#lcard').innerHTML=lojas||(tabs+(criar
+   ?'<div><h1 class="disp">Crie sua conta</h1><p class="hint" style="margin-top:6px">Você vira o administrador: cadastra a equipe e fecha o dia.</p></div>'
     +'<form id="setupForm" data-form="setup" novalidate>'
     +'<label class="field"><span>Seu nome</span><input id="s_nome" type="text" autocomplete="name" maxlength="40"></label>'
+    +'<label class="field"><span>E-mail</span><input id="s_email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="120"></label>'
     +'<label class="field"><span>Usuário (para entrar)</span><input id="s_login" type="text" autocomplete="username" autocapitalize="none" maxlength="24" placeholder="ex.: joao"></label>'
     +'<div class="pw2"><label class="field"><span>Senha</span><input id="s_pw" type="password" autocomplete="new-password" aria-describedby="pwh"></label>'
     +'<label class="field"><span>Repita a senha</span><input id="s_pw2" type="password" autocomplete="new-password"></label></div><p class="hint" id="pwh" style="margin-top:-6px">Use 8 caracteres ou mais, com letras e números.</p>'
     +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Criar e entrar</button></form>'
    :'<h1 class="disp">Entrar</h1>'
     +'<form id="loginForm" data-form="login" novalidate>'
-    +'<label class="field"><span>Usuário</span><input id="l_user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>'
+    +'<label class="field"><span>Usuário ou e-mail</span><input id="l_user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>'
     +'<label class="field"><span>Senha</span><span class="pw"><input id="l_pw" type="password" autocomplete="current-password"><button class="btn" type="button" data-act="showpw">Mostrar</button></span></label>'
-    +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Entrar</button></form>'
-    );
-  $('#lnote').textContent=first?'Os dados ficam salvos só neste navegador.':'Esqueceu a senha? O administrador troca em Usuários.';
-  var f=$(first?'#s_nome':'#l_user');if(f)f.focus();
+    +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Entrar</button></form>'));
+  $('#lnote').textContent=criar?'Com o e-mail você entra em qualquer aparelho e os dados da loja vão junto.':first?'Primeira vez neste aparelho? Entre com seu e-mail.':'Esqueceu a senha? O administrador troca em Usuários.';
+  var f=$(criar?'#s_nome':'#l_user');if(f)f.focus();
 }
 function enterApp(u){
   me=u;sessSet(u.id);
@@ -1310,13 +1301,17 @@ function doLogin(){
   var now=Date.now();
   if(now<lockUntil){showErr('#l_err','Muitas tentativas. Aguarde '+Math.ceil((lockUntil-now)/1000)+' segundos.');return;}
   var l=$('#l_user').value.trim().toLowerCase(),pw=$('#l_pw').value;
-  if(!l||!pw){showErr('#l_err','Informe usuário e senha.');return;}
+  if(!l||!pw){showErr('#l_err','Informe usuário ou e-mail e a senha.');return;}
+  var ehMail=l.indexOf('@')>0;
   $('#l_btn').disabled=true;
-  var u=users.filter(function(x){return x.login===l;})[0];
+  var u=users.filter(function(x){return ehMail?x.email===l:x.login===l;})[0];
+  if(ehMail&&!u){nvLoginInicial(l,pw);return;}
+  if(!u&&!users.length){$('#l_btn').disabled=false;showErr('#l_err','Esse usuário não existe neste aparelho. Na primeira vez, entre com o e-mail.');return;}
   var p=u?hashPw(pw,u.salt):hashPw(pw,newSalt()).then(function(){return null;});
   p.then(function(h){
     $('#l_btn').disabled=false;
-    if(u&&h===u.hash){fails=0;enterApp(u);return;}
+    if(u&&h===u.hash){fails=0;enterApp(u);if(u.email)nvLoginFundo(u.email,pw);return;}
+    if(ehMail){nvLoginInicial(l,pw);return;}
     fails++;
     if(fails>=5){lockUntil=Date.now()+30000;fails=0;showErr('#l_err','Muitas tentativas. Aguarde 30 segundos.');}
     else showErr('#l_err','Usuário ou senha incorretos.');
@@ -1324,13 +1319,14 @@ function doLogin(){
   }).catch(function(){$('#l_btn').disabled=false;showErr('#l_err','Este navegador não permite criar o acesso seguro. Abra o link em outro navegador.');});
 }
 function doSetup(){
-  var nome=$('#s_nome').value.trim(),l=$('#s_login').value.trim().toLowerCase(),pw=$('#s_pw').value,pw2=$('#s_pw2').value;
+  var nome=$('#s_nome').value.trim(),em=$('#s_email').value.trim().toLowerCase(),l=$('#s_login').value.trim().toLowerCase(),pw=$('#s_pw').value,pw2=$('#s_pw2').value;
   if(nome.length<2){showErr('#l_err','Informe seu nome.');return;}
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){showErr('#l_err','Informe um e-mail válido.');return;}
   if(!validLogin(l)){showErr('#l_err','Usuário: 3 a 24 caracteres, só letras minúsculas, números, ponto, hífen ou sublinhado.');return;}
   if(!pwOk(pw)){showErr('#l_err',PW_MSG);return;}
   if(pw!==pw2){showErr('#l_err','As senhas não conferem.');return;}
   $('#l_btn').disabled=true;
-  makeUser(nome,l,pw,'admin').then(function(u){users=[u];saveUsers();enterApp(u);}).catch(function(){$('#l_btn').disabled=false;showErr('#l_err','Este navegador não permite criar o acesso seguro. Abra o link em outro navegador.');});
+  makeUser(nome,l,pw,'admin').then(function(u){u.email=em;users=[u];saveUsers();enterApp(u);nvCriarConta(em,pw);}).catch(function(){$('#l_btn').disabled=false;showErr('#l_err','Este navegador não permite criar o acesso seguro. Abra o link em outro navegador.');});
 }
 function logout(){sessSet(null);ui.res=null;showLogin();}
 
@@ -1875,7 +1871,6 @@ document.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;
   var a=b.getAttribute('data-act'),v=b.getAttribute('data-v');
   if(a==='lmodo'){loginModo=v;ui.nvLojas=null;showLogin();return;}
-  if(a==='showpw2'){var i2=$('#nl_pw');i2.type=i2.type==='password'?'text':'password';b.textContent=i2.type==='password'?'Mostrar':'Ocultar';return;}
   if(a==='nvl-loja'){nvLoginLoja(b.getAttribute('data-id'));return;}
   if(a==='showpw'){var i=$('#l_pw');i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'Mostrar':'Ocultar';return;}
   if(!me)return;
@@ -1997,7 +1992,6 @@ document.addEventListener('submit',function(e){
   e.preventDefault();
   var f=e.target,kind=f.getAttribute('data-form'),id=f.id;
   if(kind==='login'){doLogin();return;}
-  if(kind==='nvlogin'){nvLoginInicial();return;}
   if(kind==='setup'){doSetup();return;}
   if(!me)return;
   if(id==='scanForm'){var i=$('#scanIn');var v=i.value;i.value='';scan(v);focusScan();return;}
@@ -2274,11 +2268,28 @@ document.addEventListener('submit',function(e){
 });
 
 
+/* conta da nuvem criada junto com a conta do app */
+function nvCriarConta(em,pw){
+  nv.cfg.usar=1;nvGuardar();
+  nvCli().then(function(c){return c.auth.signUp({email:em,password:pw,options:/^https?:$/.test(location.protocol)?{emailRedirectTo:location.origin+location.pathname}:{}});})
+   .then(function(r){
+     if(r.error&&/already registered/i.test(r.error.message||''))return nv.cli.auth.signInWithPassword({email:em,password:pw}).then(function(r2){if(r2.error)throw new Error('Esse e-mail já tem conta na nuvem com outra senha. Entre por ele em Integrações → Nuvem.');return r2;});
+     if(r.error)throw r.error;return r;})
+   .then(function(r){
+     if(!r.data.session){toast('Enviamos a confirmação para '+em+'. Depois de confirmar, crie sua loja em Integrações → Nuvem.');return;}
+     nv.user=r.data.user;return nvCarregar().then(nvLigar).then(function(){if(me&&ui.view==='int')render();});})
+   .catch(function(x){toast(nvErr(x));});
+}
+function nvLoginFundo(em,pw){
+  if(!nv.cfg.usar)return;
+  nvCli().then(function(c){return c.auth.getSession();}).then(function(r){
+    if(r.data&&r.data.session)return;
+    return nv.cli.auth.signInWithPassword({email:em,password:pw}).then(function(r2){if(r2.data&&r2.data.user){nv.user=r2.data.user;return nvCarregar().then(nvLigar);}});
+  }).catch(function(){});
+}
 /* entrar na tela inicial com a conta da nuvem */
 var nvl=null;
-function nvLoginInicial(){
-  var em=($('#nl_email').value||'').trim().toLowerCase(),pw=$('#nl_pw').value||'';
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)||!pw){showErr('#l_err','Informe e-mail e senha.');return;}
+function nvLoginInicial(em,pw){
   $('#l_btn').disabled=true;showErr('#l_err','');
   nvCli().then(function(c){return c.auth.signInWithPassword({email:em,password:pw});}).then(function(r){
     if(r.error)throw r.error;nv.user=r.data.user;nv.cfg.usar=1;nvGuardar();nvl={email:em,pw:pw};
@@ -2298,7 +2309,7 @@ function nvLoginLoja(id){
   var pap=loja?nv.cli.from('membros').select('papel').eq('loja_id',id).eq('user_id',nv.user.id).then(function(r){return r.data&&r.data[0]&&r.data[0].papel;}):Promise.resolve('admin');
   return pap.then(function(papel){
     var u=users.filter(function(x){return x.email===nvl.email;})[0];
-    if(u)return u;
+    if(u){var sl=newSalt();return hashPw(nvl.pw,sl).then(function(h){u.salt=sl;u.hash=h;saveUsers();return u;});}
     if(users.length&&!loja){throw new Error('Essa conta não está na loja deste aparelho. Entre com o usuário do aparelho.');}
     if(users.length&&nv.cfg.loja&&loja&&loja.id!==nv.cfg.loja){throw new Error('Este aparelho está ligado a outra loja. Entre com o usuário do aparelho.');}
     var base=nvl.email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g,'').slice(0,20);if(base.length<3)base=(base+'usr').slice(0,3);
@@ -2306,12 +2317,12 @@ function nvLoginLoja(id){
     var perfil=!users.length||papel==='admin'?'admin':'escritorio';
     return makeUser(nvl.email.split('@')[0],lg,nvl.pw,perfil).then(function(nu){nu.email=nvl.email;users.push(nu);saveUsers();return nu;});
   }).then(function(u){
-    nvl=null;ui.nvLojas=null;loginModo='local';
+    nvl=null;ui.nvLojas=null;loginModo='criar';
     var vai=loja&&nv.cfg.loja!==loja.id?nvEntrarLoja(loja.id,loja.nome,'baixar'):(loja?nvLigar():Promise.resolve());
     enterApp(u);
     if(!loja){ui.view='int';ui.sub.int='n';render();toast('Conta conectada. Crie sua loja aqui na Nuvem.');}
     return vai.then(function(){return nvEquipe();}).then(function(){if(me)render();});
-  }).catch(function(x){var bt=$('#l_btn');if(bt)bt.disabled=false;ui.nvLojas=null;showLogin();showErr('#l_err',nvErr(x));});
+  }).catch(function(x){var bt=$('#l_btn');if(bt)bt.disabled=false;ui.nvLojas=null;showLogin();showErr('#l_err',/Invalid login/i.test(String(x&&x.message))?'Usuário, e-mail ou senha incorretos.':nvErr(x));});
 }
 /* ---------- Início ---------- */
 net();
