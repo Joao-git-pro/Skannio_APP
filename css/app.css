@@ -414,3 +414,10 @@ form.scan .camb{justify-self:start;margin-top:8px}
   .leg{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px}
 }
 @media (prefers-reduced-motion:reduce){.flash.go{animation:none}.astro *,.rm .astro,.esteira .run,.esteira .dash{animation:none!important}}
+
+/* Nuvem */
+.nvpill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.82rem;font-weight:600;border:1px solid var(--line,#ccc)}
+.nvpill.ok{color:var(--ok,#1a7f37);border-color:currentColor}
+.nvpill.sync{color:var(--warn,#9a6700);border-color:currentColor}
+.nvpill.err{color:var(--bad,#cf222e);border-color:currentColor}
+.nvpill.offline,.nvpill.off{opacity:.75}

@@ -33,3 +33,11 @@ Ao publicar mudanças, troque o valor de `VERSAO` no `sw.js` para os aparelhos b
 ## Dados
 
 Os dados ficam no aparelho (localStorage e IndexedDB). Baixe o backup em Integrações → Dados do aparelho.
+
+## Nuvem (Supabase)
+
+Projeto `skannio` (São Paulo) na organização **Skannio** do Supabase. O banco está em `supabase/migrations/001_inicial.sql`: lojas, membros, convites e registros, com RLS (cada um só vê a loja de que é membro) e tempo real.
+
+No app: **Integrações → Nuvem**. Ativar, criar conta com e-mail e senha, criar a loja (os dados do aparelho sobem) ou escolher uma loja em que foi convidado (os dados da loja descem). O dono convida a equipe pelo e-mail. Cada pedido, produto, venda, devolução, movimentação, fornecedor, compra e conta é um registro; só o que mudou é enviado. Sem internet o app guarda e envia quando a conexão volta.
+
+Limite desta versão: quando dois aparelhos mudam o mesmo registro ao mesmo tempo (ex.: saldo de um produto), vale a última gravação.

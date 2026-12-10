@@ -97,7 +97,7 @@ function load(){var t=null;try{t=localStorage.getItem(KEY);}catch(e){return null
   LOAD_BAD=KEY+'.corrompido.'+Date.now();try{localStorage.setItem(LOAD_BAD,t);}catch(e){LOAD_BAD='';}
   return null;}
 var saveFail=0;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));if(saveFail){saveFail=0;toast('Dados salvos de novo.');}}catch(e){saveFail++;toast('ERRO AO SALVAR: '+(e&&e.name==='QuotaExceededError'?'o armazenamento do navegador encheu':'o navegador recusou')+'. Baixe um backup agora em Integrações.');}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));nvAgendar();if(saveFail){saveFail=0;toast('Dados salvos de novo.');}}catch(e){saveFail++;toast('ERRO AO SALVAR: '+(e&&e.name==='QuotaExceededError'?'o armazenamento do navegador encheu':'o navegador recusou')+'. Baixe um backup agora em Integrações.');}}
 var S=load()||seed();
 if(LOAD_BAD){S.sample=true;S._corrupt=LOAD_BAD;}
 S.interest=S.interest||{};S.history=S.history||[];S.scans=S.scans||[];S.messages=S.messages||[];
@@ -437,7 +437,8 @@ var CONN=[
 ];
 function viewInt(){
   var s=cur('int','c'),body='';
-  if(s==='c'){
+  if(s==='n')body=nvView();
+  else if(s==='c'){
     body='<div class="note"><b>Situação desta versão.</b> Ela roda no navegador e guarda tudo neste aparelho. As conexões por API com login (Bling, Mercado Livre, Shopee) precisam do servidor descrito no projeto, que guarda as chaves fora do app. Marque o que você quer primeiro: a lista orienta a ordem de construção.</div>';
     ['Entrada de pedidos','ERPs','Marketplaces e lojas'].forEach(function(gn){
       body+='<h3 class="sub sec">'+gn+'</h3><div class="grid">'+CONN.filter(function(c){return c.g===gn;}).map(function(c){
@@ -456,7 +457,7 @@ function viewInt(){
        :'<div class="acts"><button class="btn" data-act="reset-ask">Restaurar dados de exemplo</button><button class="btn" data-act="empty-ask">Começar vazio</button></div>')+'</div>'
      +'<div class="card formcard" style="margin-top:14px"><h3 class="disp">Backup</h3><p class="hint">Os dados ficam só neste aparelho. Baixe um backup toda semana e guarde no Drive. Restaurar troca tudo o que está aqui pelo arquivo.</p><div class="acts"><button class="btn pri" data-act="bk-down">Baixar backup</button><label class="btn" for="bkFile" style="cursor:pointer">Restaurar backup</label><input type="file" id="bkFile" accept=".json,application/json" hidden></div></div>';
   }
-  return head('Integrações','Todo conector entrega o mesmo formato de pedido ao app. Por isso novos ERPs e marketplaces entram sem mudar a bipagem.')+subs('int',[['c','Conectores'],['p','Padrões de código'],['d','Dados do aparelho']])+body;
+  return head('Integrações','Todo conector entrega o mesmo formato de pedido ao app. Por isso novos ERPs e marketplaces entram sem mudar a bipagem.')+subs('int',[['c','Conectores'],['n','Nuvem'],['p','Padrões de código'],['d','Dados do aparelho']])+body;
 }
 function viewUsers(){
   var s=cur('users','e'),body;
@@ -2054,11 +2055,214 @@ function net(){var on=navigator.onLine!==false;var el=$('#net');el.className='pi
 window.addEventListener('online',net);window.addEventListener('offline',net);
 window.addEventListener('hashchange',function(){if(me&&location.hash==='#tv')openTV();});
 
+/* ---------- Nuvem (Supabase): conta, loja, equipe e sincronização ---------- */
+var NV_URL='https://muxmijnmvuixvdtrvnia.supabase.co',NV_KEY='sb_publishable_PT6P1GGBpoZTS9C8agGOWg_8aOMDFPz',NV_STORE='skannio.nuvem.v1';
+var NV_COLS={orders:'id',products:'sku',sales:'id',returns:'id',history:'id',fornecedores:'id',compras:'id',contas:'id',movs:null,scans:null,audit:null};
+var NV_FORA={_corrupt:1,lastImport:1};
+var nv={cli:null,user:null,lojas:[],membros:[],convites:[],st:'off',msg:'',busy:false,ch:null,t:null,pend:false,aba:'entrar',conf:null,
+  cfg:(function(){try{return JSON.parse(localStorage.getItem(NV_STORE))||{};}catch(e){return {};}})()};
+nv.cfg.snap=nv.cfg.snap||{};
+function nvGuardar(){try{localStorage.setItem(NV_STORE,JSON.stringify(nv.cfg));}catch(e){}}
+var nvP=null;
+function nvLib(){if(window.supabase&&window.supabase.createClient)return Promise.resolve(window.supabase);if(nvP)return nvP;
+  nvP=new Promise(function(res,rej){var s=document.createElement('script');s.src='vendor/supabase/supabase.js';s.onload=function(){window.supabase?res(window.supabase):rej(new Error('lib'));};s.onerror=function(){nvP=null;s.remove();rej(new Error('Não consegui carregar a biblioteca da nuvem.'));};document.head.appendChild(s);});return nvP;}
+function nvCli(){if(nv.cli)return Promise.resolve(nv.cli);return nvLib().then(function(sb){nv.cli=sb.createClient(NV_URL,NV_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'skannio.auth'}});
+  nv.cli.auth.onAuthStateChange(function(ev,ses){var u=ses&&ses.user||null;if((u&&u.id)!==(nv.user&&nv.user.id)){nv.user=u;if(!u)nvParar();}});return nv.cli;});}
+function nvErr(e){var m=(e&&(e.message||e.error_description))||String(e||'');
+  if(/Invalid login/i.test(m))return 'E-mail ou senha incorretos.';
+  if(/Email not confirmed/i.test(m))return 'Confirme o e-mail antes de entrar: abra o link que chegou na sua caixa.';
+  if(/already registered/i.test(m))return 'Esse e-mail já tem conta. Use Entrar.';
+  if(/Password should be/i.test(m))return 'A senha precisa ter pelo menos 6 caracteres.';
+  if(/Failed to fetch|NetworkError|network/i.test(m))return 'Sem conexão com a nuvem agora. Os dados continuam salvos neste aparelho.';
+  if(/duplicate key/i.test(m))return 'Esse e-mail já foi convidado.';
+  return m||'Algo deu errado na nuvem.';}
+function nvSet(st,msg){nv.st=st;nv.msg=msg||'';var sf=document.querySelector('.sidefoot');if(sf)sf.textContent=nv.cfg.loja&&st!=='off'?'Dados na nuvem da loja '+(nv.cfg.lojaNome||'')+'. '+nvRot()+'.':'Os dados ficam salvos neste aparelho.';var el=$('#nvPill');if(el){el.textContent=nvRot();el.className='nvpill '+st;}if(me&&ui.view==='int'&&cur('int','c')==='n'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))render();}
+function nvRot(){return {off:'Nuvem desligada',sync:'Sincronizando…',ok:'Nuvem em dia',offline:'Nuvem sem conexão, guardando aqui',err:'Nuvem com erro'}[nv.st]||'';}
+
+/* chave de cada registro */
+function nvChave(col,o){var k=NV_COLS[col];if(k)return o&&o[k]!=null?String(o[k]):'';
+  return [o.ts,o.code||o.sku||'',o.tipo||o.stage||'',o.ref||o.pedido||'',o.qtd!=null?o.qtd:o.res||'',o.op||''].join('|');}
+function nvHash(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)+s.length.toString(36);}
+function nvGeral(){var o={};Object.keys(S).forEach(function(k){if(!(k in NV_COLS)&&!NV_FORA[k])o[k]=S[k];});return o;}
+function nvMapa(){var m={};
+  Object.keys(NV_COLS).forEach(function(col){var mc={};(S[col]||[]).forEach(function(o){var k=nvChave(col,o);if(k)mc[k]=o;});m[col]=mc;});
+  m._geral={geral:nvGeral()};return m;}
+
+/* envio: só o que mudou desde a última vez */
+function nvAgendar(){if(!nv.cfg.loja||!nv.user)return;clearTimeout(nv.t);nv.t=setTimeout(nvEnviar,1200);}
+function nvEnviar(){
+  if(!nv.cfg.loja||!nv.user||!nv.cli)return Promise.resolve();
+  if(nv.busy){nv.pend=true;return Promise.resolve();}
+  var m=nvMapa(),snap=nv.cfg.snap,rows=[],novo={};
+  Object.keys(m).forEach(function(col){var sc=snap[col]||{},nc={};
+    Object.keys(m[col]).forEach(function(k){var h=nvHash(JSON.stringify(m[col][k]));nc[k]=h;if(sc[k]!==h)rows.push({loja_id:nv.cfg.loja,colecao:col,chave:k,dados:m[col][k],excluido:false});});
+    Object.keys(sc).forEach(function(k){if(!(k in nc))rows.push({loja_id:nv.cfg.loja,colecao:col,chave:k,dados:{},excluido:true});});
+    novo[col]=nc;});
+  if(!rows.length){if(nv.st!=='ok')nvSet('ok');return Promise.resolve();}
+  if(navigator.onLine===false){nvSet('offline');return Promise.resolve();}
+  nv.busy=true;nvSet('sync');
+  var lotes=[];for(var i=0;i<rows.length;i+=400)lotes.push(rows.slice(i,i+400));
+  return lotes.reduce(function(p,l){return p.then(function(){return nv.cli.from('registros').upsert(l,{onConflict:'loja_id,colecao,chave'}).then(function(r){if(r.error)throw r.error;});});},Promise.resolve())
+   .then(function(){nv.cfg.snap=novo;nvGuardar();nv.busy=false;nvSet('ok');if(nv.pend){nv.pend=false;nvEnviar();}})
+   .catch(function(e){nv.busy=false;var off=/fetch|network/i.test(String(e&&e.message));nvSet(off?'offline':'err',nvErr(e));});
+}
+
+/* recebimento */
+var NV_ORD={sales:1,returns:1,movs:1,scans:1,audit:1,history:1,compras:1};
+function nvAplicar(rows,quieto){
+  if(!rows.length)return;var mexeu={};
+  rows.forEach(function(r){
+    var col=r.colecao,k=r.chave,snap=nv.cfg.snap[col]=nv.cfg.snap[col]||{};
+    if(col==='_geral'){if(r.excluido)return;var g=r.dados||{};Object.keys(g).forEach(function(x){if(!(x in NV_COLS)&&!NV_FORA[x])S[x]=g[x];});snap[k]=nvHash(JSON.stringify(nvGeral()));mexeu._geral=1;return;}
+    if(!(col in NV_COLS))return;
+    var arr=S[col]=S[col]||[],idx=-1;for(var i=0;i<arr.length;i++){if(nvChave(col,arr[i])===k){idx=i;break;}}
+    if(r.excluido){if(idx>=0)arr.splice(idx,1);delete snap[k];}
+    else{if(idx>=0)arr[idx]=r.dados;else arr.push(r.dados);snap[k]=nvHash(JSON.stringify(r.dados));}
+    mexeu[col]=1;
+  });
+  Object.keys(mexeu).forEach(function(c){if(NV_ORD[c])S[c].sort(function(a,b){return (b.ts||0)-(a.ts||0);});});
+  if(mexeu._geral)snapGeral();
+  S.products=S.products||[];S.sales=S.sales||[];S.returns=S.returns||[];S.movs=S.movs||[];S.history=S.history||[];S.scans=S.scans||[];S.messages=S.messages||[];S.interest=S.interest||{};gNorm();
+  nvGuardar();
+  try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+  if(!me||quieto)return;
+  renderTV();
+  var busy=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'');
+  if(ui.view==='bip')updateBip();else if(!ui.confirm&&!busy)render();
+}
+function snapGeral(){nv.cfg.snap._geral={geral:nvHash(JSON.stringify(nvGeral()))};}
+function nvBaixar(tudo){
+  var desde=tudo?null:nv.cfg.ult,acc=[];
+  function pag(de){var q=nv.cli.from('registros').select('colecao,chave,dados,excluido,atualizado_em').eq('loja_id',nv.cfg.loja).order('atualizado_em',{ascending:true}).range(de,de+999);
+    if(desde)q=q.gt('atualizado_em',new Date(new Date(desde).getTime()-5000).toISOString());
+    return q.then(function(r){if(r.error)throw r.error;acc=acc.concat(r.data);return r.data.length===1000?pag(de+1000):acc;});}
+  return pag(0).then(function(rows){if(rows.length)nv.cfg.ult=rows[rows.length-1].atualizado_em;return rows;});
+}
+function nvOuvir(){
+  if(nv.ch)nv.cli.removeChannel(nv.ch);
+  nv.ch=nv.cli.channel('loja-'+nv.cfg.loja).on('postgres_changes',{event:'*',schema:'public',table:'registros',filter:'loja_id=eq.'+nv.cfg.loja},function(p){
+    var r=p.new;if(!r||!r.colecao)return;if(r.atualizado_em&&(!nv.cfg.ult||r.atualizado_em>nv.cfg.ult))nv.cfg.ult=r.atualizado_em;
+    var sc=nv.cfg.snap[r.colecao]||{};if(!r.excluido&&sc[r.chave]===nvHash(JSON.stringify(r.dados)))return;
+    nvAplicar([r]);
+  }).subscribe(function(s){if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')nvSet('offline');});
+}
+function nvParar(){if(nv.ch&&nv.cli)nv.cli.removeChannel(nv.ch);nv.ch=null;nvSet('off');}
+
+/* liga a sincronização de uma loja já escolhida */
+function nvLigar(){
+  if(!nv.cfg.loja||!nv.user)return Promise.resolve();
+  nvSet('sync');
+  return nvBaixar(false).then(function(rows){nvAplicar(rows);nvOuvir();return nvEnviar();}).catch(function(e){nvSet(/fetch|network/i.test(String(e&&e.message))?'offline':'err',nvErr(e));});
+}
+/* primeira conexão do aparelho a uma loja */
+function nvEntrarLoja(id,nome,modo){
+  nv.cfg.loja=id;nv.cfg.lojaNome=nome;nv.cfg.ult=null;nv.cfg.snap={};nvGuardar();nvSet('sync');
+  return nvBaixar(true).then(function(rows){
+    var vivos=rows.filter(function(r){return !r.excluido;});
+    if(modo==='enviar'||!vivos.length){S.sample=false;return nvEnviar().then(function(){nvOuvir();toast('Dados deste aparelho enviados para a loja '+nome+'.');});}
+    Object.keys(NV_COLS).forEach(function(c){S[c]=[];});
+    nvAplicar(vivos);S.sample=false;nvOuvir();toast('Dados da loja '+nome+' baixados para este aparelho.');return nvEnviar();
+  }).catch(function(e){nvSet('err',nvErr(e));toast(nvErr(e));});
+}
+function nvCarregar(){
+  return nv.cli.rpc('aceitar_convites').then(function(r){if(r.data>0)toast('Convite aceito: você entrou em '+r.data+' loja(s).');
+    return nv.cli.from('lojas').select('id,nome,criado_em').order('criado_em');}).then(function(r){if(r.error)throw r.error;nv.lojas=r.data||[];
+    if(nv.cfg.loja&&!nv.lojas.some(function(l){return l.id===nv.cfg.loja;})){nv.cfg.loja=null;nv.cfg.snap={};nvGuardar();nvParar();}
+    return nv.cfg.loja?nvEquipe():null;}).catch(function(e){nv.msg=nvErr(e);});
+}
+function nvEquipe(){return Promise.all([nv.cli.from('membros').select('user_id,email,papel').eq('loja_id',nv.cfg.loja),nv.cli.from('convites').select('id,email,papel').eq('loja_id',nv.cfg.loja)])
+  .then(function(rs){nv.membros=rs[0].data||[];nv.convites=rs[1].data||[];});}
+function nvSouAdmin(){var u=nv.user&&nv.user.id;return nv.membros.some(function(m){return m.user_id===u&&m.papel==='admin';});}
+function nvIniciar(){
+  if(!nv.cfg.usar)return;
+  nvCli().then(function(c){return c.auth.getSession();}).then(function(r){nv.user=r.data&&r.data.session&&r.data.session.user||null;
+    if(!nv.user){nvSet('off');return;}
+    return nvCarregar().then(nvLigar);}).catch(function(){nvSet('offline');});
+}
+window.addEventListener('online',function(){if(nv.cfg.loja&&nv.user)nvLigar();});
+
+/* tela */
+function nvView(){
+  var b='<div class="note"><b>Nuvem.</b> Liga vários aparelhos à mesma loja: o que um bipa ou cadastra aparece nos outros em segundos. Sem internet o app continua salvando aqui e envia quando a conexão volta.</div>';
+  if(!nv.cli&&!nv.cfg.usar)return b+'<div class="card formcard"><h3 class="disp">Ativar a nuvem</h3><p class="hint">Crie uma conta com seu e-mail. Essa conta é só da nuvem; os usuários do app continuam como estão.</p><div class="acts"><button class="btn pri" data-act="nv-ativar">Ativar</button></div></div>';
+  if(!nv.cli)return b+'<p class="hint">Carregando…</p>';
+  if(!nv.user){var cad=nv.aba==='criar';
+    return b+'<form class="card formcard" data-form="nv-auth" novalidate><div class="acts" style="margin-bottom:6px"><button type="button" class="btn sm'+(cad?'':' pri')+'" data-act="nv-aba" data-v="entrar">Entrar</button><button type="button" class="btn sm'+(cad?' pri':'')+'" data-act="nv-aba" data-v="criar">Criar conta</button></div>'
+      +'<div class="form2"><label class="field"><span>E-mail</span><input id="nv_email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"></label>'
+      +'<label class="field"><span>Senha</span><input id="nv_pw" type="password" autocomplete="'+(cad?'new-password':'current-password')+'"></label></div>'
+      +(nv.msg?'<div class="err">'+esc(nv.msg)+'</div>':'')
+      +'<div class="acts"><button class="btn pri" type="submit"'+(nv.busy?' disabled':'')+'>'+(cad?'Criar conta':'Entrar')+'</button></div></form>';}
+  b+='<div class="card formcard"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span>Conta: <b>'+esc(nv.user.email)+'</b></span><span class="nvpill '+nv.st+'" id="nvPill">'+nvRot()+'</span><button class="btn sm" data-act="nv-sair">Sair da nuvem</button></div>'+(nv.msg&&nv.st==='err'?'<div class="err" style="margin-top:8px">'+esc(nv.msg)+'</div>':'')+'</div>';
+  if(!nv.cfg.loja){
+    var c=nv.conf;
+    b+='<div class="card formcard" style="margin-top:14px"><h3 class="disp">Escolha a loja deste aparelho</h3>';
+    if(c)b+='<div class="confirm"><span>'+(c.modo==='enviar'?'Enviar os dados deste aparelho para a loja <b>'+esc(c.nome)+'</b>?':'Trocar os dados deste aparelho pelos da loja <b>'+esc(c.nome)+'</b>? Se a loja estiver vazia, os dados daqui sobem para ela. Baixe um backup antes, se quiser guardar o que está aqui.')+(S.sample&&c.modo==='enviar'?' Este aparelho está com dados de exemplo: eles também vão subir.':'')+'</span><button class="btn pri" data-act="nv-loja-do">Confirmar</button><button class="btn" data-act="nv-loja-x">Cancelar</button></div>';
+    else{
+      b+=nv.lojas.length?'<div class="tbl-wrap"><table style="min-width:360px"><thead><tr><th>Loja</th><th></th></tr></thead><tbody>'+nv.lojas.map(function(l){return '<tr><td>'+esc(l.nome)+'</td><td><button class="btn sm pri" data-act="nv-loja" data-id="'+l.id+'">Usar neste aparelho</button></td></tr>';}).join('')+'</tbody></table></div>':'<p class="hint">Você ainda não está em nenhuma loja. Crie a sua, ou peça para o dono da loja convidar o seu e-mail e toque em Atualizar.</p>';
+      b+='<form class="addrow" data-form="nv-nova" style="margin-top:12px"><input id="nv_loja" type="text" maxlength="80" placeholder="Nome da nova loja" aria-label="Nome da nova loja" value="'+esc(S.loja||'')+'"><button class="btn" type="submit">Criar loja e enviar os dados daqui</button><button class="btn" type="button" data-act="nv-atualizar">Atualizar</button></form>';
+    }
+    return b+'</div>';
+  }
+  var adm=nvSouAdmin();
+  b+='<div class="card formcard" style="margin-top:14px"><h3 class="disp">Loja: '+esc(nv.cfg.lojaNome||'')+'</h3>'
+    +'<div class="acts"><button class="btn" data-act="nv-sync">Sincronizar agora</button>'+(nv.conf&&nv.conf.modo==='desligar'?'<span class="confirm" style="margin:0"><span>Desligar este aparelho da loja? Os dados ficam aqui, mas param de sincronizar.</span><button class="btn bad" data-act="nv-desligar-do">Desligar</button><button class="btn" data-act="nv-loja-x">Cancelar</button></span>':'<button class="btn" data-act="nv-desligar">Desligar este aparelho da loja</button>')+'</div></div>';
+  b+='<div class="card formcard" style="margin-top:14px"><h3 class="disp">Equipe na nuvem</h3><div class="tbl-wrap"><table style="min-width:380px"><thead><tr><th>E-mail</th><th>Papel</th><th></th></tr></thead><tbody>'
+    +nv.membros.map(function(m){var eu=m.user_id===nv.user.id;return '<tr><td>'+esc(m.email||'')+(eu?' <span class="hint">(você)</span>':'')+'</td><td>'+(m.papel==='admin'?'Dono':'Equipe')+'</td><td>'+(adm&&!eu?'<button class="btn sm" data-act="nv-rem" data-id="'+m.user_id+'">Remover</button>':'')+'</td></tr>';}).join('')
+    +nv.convites.map(function(c){return '<tr><td>'+esc(c.email)+' <span class="hint">(convite pendente)</span></td><td>'+(c.papel==='admin'?'Dono':'Equipe')+'</td><td>'+(adm?'<button class="btn sm" data-act="nv-cdel" data-id="'+c.id+'">Cancelar</button>':'')+'</td></tr>';}).join('')
+    +'</tbody></table></div>'
+    +(adm?'<form class="addrow" data-form="nv-convite" style="margin-top:12px"><input id="nv_cmail" type="email" autocapitalize="none" placeholder="E-mail de quem vai entrar" aria-label="E-mail do convidado"><select id="nv_cpapel" aria-label="Papel"><option value="operador">Equipe</option><option value="admin">Dono</option></select><button class="btn" type="submit">Convidar</button></form><p class="hint" style="margin-top:6px">A pessoa cria a conta na nuvem com esse e-mail, em Integrações → Nuvem, e já entra na loja.</p>':'')
+    +'</div>';
+  return b;
+}
+document.addEventListener('click',function(e){
+  var b=e.target.closest('[data-act^="nv-"]');if(!b||!me)return;
+  var a=b.getAttribute('data-act'),id=b.getAttribute('data-id');
+  if(a==='nv-ativar'){nv.cfg.usar=1;nvGuardar();render();nvCli().then(function(){nvIniciar();render();}).catch(function(x){toast(x.message);});return;}
+  if(a==='nv-aba'){nv.aba=b.getAttribute('data-v');nv.msg='';render();return;}
+  if(a==='nv-sair'){nv.cli.auth.signOut().finally(function(){nv.user=null;nv.lojas=[];nv.membros=[];nv.cfg.loja=null;nv.cfg.snap={};nvGuardar();nvParar();render();});return;}
+  if(a==='nv-atualizar'){nvCarregar().then(render);return;}
+  if(a==='nv-loja'){var l=nv.lojas.filter(function(x){return x.id===id;})[0];if(l){nv.conf={id:l.id,nome:l.nome,modo:'baixar'};render();}return;}
+  if(a==='nv-loja-x'){nv.conf=null;render();return;}
+  if(a==='nv-loja-do'){var c=nv.conf;nv.conf=null;if(!c)return;nvEntrarLoja(c.id,c.nome,c.modo).then(nvEquipe).then(render);return;}
+  if(a==='nv-sync'){nvLigar().then(nvEquipe).then(render);return;}
+  if(a==='nv-desligar'){nv.conf={modo:'desligar'};render();return;}
+  if(a==='nv-desligar-do'){nv.conf=null;nv.cfg.loja=null;nv.cfg.snap={};nv.cfg.ult=null;nvGuardar();nvParar();nvCarregar().then(render);return;}
+  if(a==='nv-rem'){nv.cli.from('membros').delete().eq('loja_id',nv.cfg.loja).eq('user_id',id).then(function(r){if(r.error)toast(nvErr(r.error));return nvEquipe();}).then(render);return;}
+  if(a==='nv-cdel'){nv.cli.from('convites').delete().eq('id',id).then(function(r){if(r.error)toast(nvErr(r.error));return nvEquipe();}).then(render);return;}
+});
+document.addEventListener('submit',function(e){
+  var f=e.target,k=f.getAttribute('data-form');if(!k||k.indexOf('nv-')!==0)return;e.preventDefault();if(!me)return;
+  if(k==='nv-auth'){
+    var em=($('#nv_email').value||'').trim().toLowerCase(),pw=$('#nv_pw').value||'';
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){nv.msg='Digite um e-mail válido.';render();return;}
+    if(pw.length<8||!/[a-zA-Z]/.test(pw)||!/\d/.test(pw)){nv.msg='Use uma senha com 8 caracteres ou mais, com letras e números.';render();return;}
+    nv.busy=true;nv.msg='';render();
+    var p=nv.aba==='criar'?nv.cli.auth.signUp({email:em,password:pw,options:/^https?:$/.test(location.protocol)?{emailRedirectTo:location.origin+location.pathname}:{}}):nv.cli.auth.signInWithPassword({email:em,password:pw});
+    p.then(function(r){nv.busy=false;if(r.error)throw r.error;
+      if(!r.data.session){nv.aba='entrar';nv.msg='Conta criada. Abra o link de confirmação que chegou em '+em+' e depois entre aqui.';render();return;}
+      nv.user=r.data.user;nv.msg='';return nvCarregar().then(nvLigar).then(render);})
+     .catch(function(x){nv.busy=false;nv.msg=nvErr(x);render();});
+    return;
+  }
+  if(k==='nv-nova'){
+    var nome=($('#nv_loja').value||'').trim();if(nome.length<2){toast('Dê um nome para a loja.');return;}
+    nv.cli.rpc('criar_loja',{p_nome:nome}).then(function(r){if(r.error)throw r.error;nv.lojas.push({id:r.data,nome:nome});return nvEntrarLoja(r.data,nome,'enviar');})
+     .then(nvEquipe).then(render).catch(function(x){toast(nvErr(x));});
+    return;
+  }
+  if(k==='nv-convite'){
+    var cm=($('#nv_cmail').value||'').trim().toLowerCase(),pp=$('#nv_cpapel').value;
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cm)){toast('Digite um e-mail válido.');return;}
+    nv.cli.from('convites').insert({loja_id:nv.cfg.loja,email:cm,papel:pp}).then(function(r){if(r.error)throw r.error;toast('Convite criado para '+cm+'.');return nvEquipe();}).then(render).catch(function(x){toast(nvErr(x));});
+  }
+});
+
 /* ---------- Início ---------- */
 net();
 users=loadUsers();
 var sid=sessGet(),su=sid?users.filter(function(u){return u.id===sid;})[0]:null;
 if(su)enterApp(su);else showLogin();
+nvIniciar();
 
 /* ---------- App instalável (PWA) ---------- */
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){

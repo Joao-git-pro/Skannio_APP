@@ -1,5 +1,5 @@
 /* Skannio — service worker: abre sem internet e atualiza em segundo plano */
-var VERSAO='skannio-2026-12-09-1';
+var VERSAO='skannio-2026-12-09-2';
 var ARQUIVOS=[
   './',
   './index.html',
@@ -16,7 +16,8 @@ var ARQUIVOS=[
   "./vendor/fonts/atkinson-hyperlegible-next-latin-800-normal.woff2",
   './vendor/pdfjs/pdf.min.js',
   './vendor/pdfjs/pdf.worker.min.js',
-  './vendor/zxing/index.min.js'
+  './vendor/zxing/index.min.js',
+  './vendor/supabase/supabase.js'
 ];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(VERSAO).then(function(c){return c.addAll(ARQUIVOS);}));
