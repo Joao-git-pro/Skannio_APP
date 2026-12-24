@@ -184,6 +184,11 @@ caso('painel de TV cabe na tela', async p => {
 }, { viewport: { width: 1280, height: 720 } });
 caso('astronauta decola ao entrar e não prende a tela', async p => {
   const entra = async () => { await p.click('[data-act=logout]'); await p.fill('#l_user', 'ana'); await p.fill('#l_pw', 'segredo1'); await p.click('#l_btn'); await p.waitForSelector('#shell:not([hidden])'); };
+  await p.evaluate(() => document.querySelector('[data-act=logout]').click());
+  /* A cabeça passa da altura da esteira de propósito: nada pode cortá-la, e cada caixa tem o seu bipe. */
+  assert.equal(await p.evaluate(() => { const e = document.querySelector('.esteira'); return getComputedStyle(e).overflowY + getComputedStyle(e.firstChild).overflowY; }), 'visiblevisible');
+  assert.equal(await p.locator('.esteira .visto').count(), 9); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await p.fill('#l_user', 'ana'); await p.fill('#l_pw', 'segredo1'); await p.click('#l_btn'); await p.waitForSelector('#shell:not([hidden])');
   await entra(); assert.equal(await p.locator('.voo svg.astro').count() > 0, true); assert.equal(await p.isHidden('#login'), true);
   assert.equal(await p.locator('.voo #l_pw').count(), 0);
   await p.waitForSelector('.voo', { state: 'detached', timeout: 4000 });
