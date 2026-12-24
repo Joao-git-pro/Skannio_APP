@@ -65,6 +65,16 @@ caso('preço brasileiro', async p => {
   await p.click('[data-form=newprod] [type=submit]');
   assert.ok(!(await estado(p)).products.some(x => x.sku === 'T-9'));
 });
+caso('leitor com foco fora do campo e com Tab no fim', async p => {
+  await importa(p, 'pedido;canal;produto;codigo;coleta\nT1;Outro;Vaso;BR111111111111;G1\nT2;Outro;Vaso;BR222222222222;G1'); await confirma(p); await etapa(p, 1);
+  await p.evaluate(() => document.activeElement.blur()); await p.keyboard.type('BR111111111111'); await p.keyboard.press('Enter');
+  await p.keyboard.type('BR222222222222'); await p.keyboard.press('Tab');
+  const s = await estado(p); for (const id of ['T1', 'T2']) assert.equal(s.orders.find(o => o.id === id).etapa, 1);
+});
+caso('link de e-mail vencido explica o que fazer', async p => {
+  await p.click('[data-act=logout]'); await p.goto('about:blank'); await p.goto(base + '#error=access_denied&error_code=otp_expired');
+  await p.waitForSelector('#l_err:not([hidden])'); assert.match(await p.textContent('#l_err'), /venceu/); assert.match(await p.textContent('#lcard h1'), /Recuperar senha/);
+});
 caso('conferir baixa o estoque e desfazer devolve', async p => {
   await importa(p, 'pedido;canal;produto;codigo;coleta;sku;quantidade\nX1;Shopee;Vaso;BR111111111111;;DC-001;2'); await confirma(p);
   const a = await estado(p), s0 = saldo(a, 'DC-001');

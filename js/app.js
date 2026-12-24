@@ -770,6 +770,8 @@ function bkRestaura(){
 var NV_URL='https://muxmijnmvuixvdtrvnia.supabase.co',NV_KEY='sb_publishable_PT6P1GGBpoZTS9C8agGOWg_8aOMDFPz',NVK='skannio.nuvem.v1',NV_ESTADO='skannio.nuvem.estado.v1',DOM='equipe.skannio.invalid';
 var sb=null,NV=null,SH={},shOk=false,nvT=null,nvOn=false,nvDeNovo=false,nvLider=false,nvErro='',nvFalhas=0,nvCanal=null,nvVivo=false,nvSolta=null,equipe=null;
 var TIPOS={produto:['products','sku'],pedido:['orders','id'],devolucao:['returns','id'],venda:['sales','id'],mov:['movs','id'],dia:['history','id'],fornecedor:['fornecedores','id'],compra:['compras','id'],conta:['contas','id'],log:['audit','id']};
+/* Link de e-mail vencido ou já usado volta com o erro no endereço; lê antes de a biblioteca limpar. */
+var LINK_ERRO=/[#&]error_code=/.test(location.hash);
 if(window.supabase){
   if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&window.SKANNIO_NUVEM){NV_URL=window.SKANNIO_NUVEM;}
   try{sb=window.supabase.createClient(NV_URL,NV_KEY,{auth:{storageKey:'skannio.sessao.nuvem'}});}catch(e){sb=null;}
@@ -2960,7 +2962,7 @@ function camOpen(form){
   document.body.appendChild(m);
   var v=m.querySelector('video'),last='',lastT=0;
   cam={form:form,box:m,stream:null,timer:0,zx:null};
-  function hit(code){code=String(code||'').trim();if(!code)return;var t=Date.now();if(code===last&&t-lastT<2500)return;last=code;lastT=t;
+  function hit(code){code=String(code||'').trim();if(!code)return;var t=Date.now();if(code===last&&t-lastT<2500){lastT=t;return;}/* parada na frente da câmera conta uma vez só */last=code;lastT=t;
     var i=form.querySelector('input');i.value=code;try{form.requestSubmit();}catch(x){form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));}
     var mm=$('#camMsg');if(mm)mm.textContent='Lido: '+code+'. Pode ler o próximo.';}
   var useBD=!!window.BarcodeDetector;
@@ -3268,6 +3270,8 @@ document.addEventListener('submit',function(e){
   }
 });
 document.addEventListener('keydown',function(e){
+  /* Alguns leitores terminam com Tab em vez de Enter. */
+  if(e.key==='Tab'&&!e.shiftKey&&e.target.hasAttribute&&e.target.hasAttribute('data-scan')&&e.target.value.trim()&&e.target.form){e.preventDefault();e.target.form.requestSubmit();return;}
   if(e.key==='Escape'&&!$('#fotoModal').hidden){$('#fotoModal').hidden=true;return;}
   if(e.key==='Escape'&&ui.tvOpen){closeTV();return;}
   if(me&&!ui.tvOpen&&!$('#painel').open&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
@@ -3449,6 +3453,7 @@ var sid=sessGet(),su=sid?users.filter(function(u){return u.id===sid;})[0]:null;
 if(su)enterApp(su);else showLogin();
 }
 inicio();
+if(LINK_ERRO){history.replaceState(null,'',location.pathname);if(!me){ui.lg='esqueci';showLogin();showErr('#l_err','Este link venceu ou já foi usado. Peça um novo.');}}
 
 /* ---------- App instalável (PWA) ---------- */
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){

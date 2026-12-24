@@ -439,7 +439,6 @@ h2{margin:0}
 .ops input:checked+span{background:var(--ink);color:var(--on-ink);border-color:var(--ink);font-weight:600}
 .ops input:focus-visible+span{outline:3px solid var(--edge);outline-offset:2px}
 table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td:first-child{width:50%}table.mini .bar2{margin-top:5px}
-.cam{width:100%;max-height:300px;object-fit:cover;border-radius:var(--r-ctl);background:#000}
 .mbrand,.tabbar{display:none}
 /* Alvos grandes onde se usa o dedo ou luva */
 .galpao .btn,.galpao .nav button{min-height:44px}
