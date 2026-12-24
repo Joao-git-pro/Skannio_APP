@@ -140,7 +140,7 @@ caso('contagem e edição de produto', async p => {
   const x = (await estado(p)).products.find(x => x.sku === 'DC-001'); assert.equal(x.preco, 1099.9); assert.ok(x.custo > 0 && x.custo < 90);
 });
 caso('assinatura, fechamento e cópia de segurança', async p => {
-  await vai(p, 'fechar', 'rom'); await p.click('[data-act=as]'); await p.fill('#as_n', 'Carlos');
+  await vai(p, 'fechar', 'rom'); await p.click('[data-act=as]'); await p.fill('#as_n', 'Carlos'); await p.waitForFunction(() => !document.querySelector('dialog[open]').getAnimations().length);
   const c = await p.locator('#as_c').boundingBox(); await p.mouse.move(c.x + 20, c.y + 40); await p.mouse.down(); for (let i = 0; i < 8; i++) await p.mouse.move(c.x + 30 + i * 20, c.y + 40 + (i % 2) * 30); await p.mouse.up();
   await p.click('[data-form=assina] [type=submit]'); assert.match(await p.textContent('#view'), /Carlos/);
   await vai(p, 'fechar', 'r'); await p.click('[data-act=close-ask]'); await p.click('[data-act=close-do]'); await p.waitForTimeout(700);

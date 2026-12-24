@@ -978,7 +978,7 @@ function equipeChama(corpo){
     throw new Error('Sem conexão com o servidor.');
   });
 }
-function equipeCarrega(){return sb.rpc('lista_equipe').then(function(x){if(!NV)return;if(x.error){toast('Não consegui carregar a equipe. Verifique a internet.');return;}equipe=x.data;users=equipe;if(ui.view==='users')render();});}
+function equipeCarrega(){return sb.rpc('lista_equipe').then(function(x){if(!NV)return;if(x.error){toast('Não consegui carregar a equipe. Verifique a internet.');return;}equipe=x.data;users=equipe;if(ui.view==='users'&&cur('users','e')==='e')render();});}
 window.addEventListener('online',function(){nvFalhas=0;nvErro='';nvAgenda(1);});
 window.addEventListener('offline',function(){nvPinta();});
 document.addEventListener('visibilitychange',function(){if(!document.hidden)nvAgenda(1);});

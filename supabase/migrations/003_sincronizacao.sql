@@ -80,7 +80,8 @@ grant execute on function privado.minha_loja() to authenticated;
 -- O que cada perfil recebe. Galpão não vê vendas nem dinheiro; contas são só do administrador.
 create function privado.visivel(p_perfil text, p_tipo text) returns boolean
 language sql immutable set search_path = ''
-as $$ select case p_perfil when 'admin' then true when 'escritorio' then p_tipo <> 'conta' else p_tipo not in ('venda', 'conta', 'compra', 'fornecedor') end $$;
+as $$ select case p_perfil when 'admin' then true when 'escritorio' then p_tipo not in ('conta', 'caixa', 'lanc')
+  else p_tipo not in ('venda', 'conta', 'compra', 'fornecedor', 'cliente', 'orcamento', 'venda_ped', 'caixa', 'lanc') end $$;
 revoke all on function privado.visivel(text, text) from public;
 
 create function privado.permitido(p_perfil text, p_tipo text, p_op text, p_id text, p_dados jsonb) returns jsonb
@@ -88,16 +89,17 @@ language plpgsql immutable set search_path = ''
 as $$
 declare campos text[];
 begin
-  if p_tipo in ('mov', 'dia', 'log') and p_op <> 'novo' then return null; end if;
+  if p_tipo in ('mov', 'dia', 'log', 'transf') and p_op <> 'novo' then return null; end if;
   if p_tipo = 'venda' and p_op = 'muda' then return null; end if;
   if p_tipo = 'config' and p_op <> 'muda' then return null; end if;
   if p_perfil = 'admin' then return p_dados; end if;
-  if p_tipo in ('mov', 'log') then return p_dados; end if;
+  if p_tipo in ('mov', 'log', 'transf') then return p_dados; end if;
   -- Galpão só mexe na venda que nasce da conferência do pedido.
   if p_tipo = 'venda' then return case when p_perfil = 'escritorio' or p_id like 'E%' then p_dados end; end if;
   if p_perfil = 'escritorio' then
     if p_tipo in ('pedido', 'compra', 'fornecedor') then return p_dados; end if; -- apagar pedido: só antes de imprimir (ver sincroniza)
     if p_op = 'apaga' then return null; end if;
+    if p_tipo in ('cliente', 'orcamento', 'venda_ped') then return p_dados; end if;
     if p_tipo = 'conta' and p_op = 'novo' then return p_dados; end if;
     if p_tipo = 'produto' and p_op = 'muda' then campos := array['custo', 'forn']; end if;
     if p_tipo = 'config' then campos := array['loja', 'maps', 'cobertura']; end if;
@@ -152,7 +154,8 @@ as $$
 declare
   u uuid := (select auth.uid()); eu record; pf text; lj privado.loja_sinc; r bigint; r0 bigint;
   m jsonb; t text; i text; op text; d jsonb; atual privado.sinc; tem boolean;
-  tipos constant text[] := array['pedido', 'produto', 'venda', 'mov', 'devolucao', 'dia', 'config', 'fornecedor', 'compra', 'conta', 'log'];
+  tipos constant text[] := array['pedido', 'produto', 'venda', 'mov', 'devolucao', 'dia', 'config', 'fornecedor', 'compra', 'conta', 'log',
+    'cliente', 'orcamento', 'venda_ped', 'caixa', 'lanc', 'transf'];
   forca jsonb := '[]'; arq text[]; k text; saida jsonb; cursor_ bigint; mais boolean;
 begin
   select * into eu from privado.eu();
@@ -182,7 +185,7 @@ begin
 
     if op = 'novo' then
       -- Só volta o que alguém apagou de propósito. Pedido que saiu num dia fechado não volta.
-      if tem and not (atual.apagado and coalesce(atual.dados ->> 'livre', '') = 'true' and t in ('pedido', 'produto', 'devolucao', 'fornecedor', 'compra', 'conta')) then continue; end if;
+      if tem and not (atual.apagado and coalesce(atual.dados ->> 'livre', '') = 'true' and t in ('pedido', 'produto', 'devolucao', 'fornecedor', 'compra', 'conta', 'cliente', 'orcamento', 'venda_ped', 'caixa', 'lanc')) then continue; end if;
       if t = 'mov' then
         if pf <> 'admin' then d := d - 'h'; end if;
         if coalesce(d ->> 'qtd', '') !~ '^-?\d{1,7}$' then continue; end if;
