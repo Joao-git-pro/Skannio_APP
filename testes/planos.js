@@ -78,7 +78,7 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
     await passo('no celular nada passa da largura', async () => {
       const cel = await aparelho('admin/', { viewport: { width: 390, height: 844 }, hasTouch: true }); await cel.fill('#em', 'chefe@teste.com'); await cel.fill('#pw', 'segredo1'); await cel.click('[type=submit]'); await cel.waitForSelector('.nums');
       const larg = async n => { assert.ok(await cel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), n); await foto(cel, 'cel-' + n); };
-      await larg('clientes'); await cel.click('.lnk'); await cel.waitForSelector('text=Equipe ('); await larg('ficha'); await cel.click('[data-v=planos]'); await cel.waitForSelector('.planos'); await larg('planos'); await cel.click('[data-v=ajustes]'); await cel.waitForSelector('#c_td'); await larg('ajustes'); await cel.context().close();
+      await larg('clientes'); await cel.click('.lnk'); await cel.waitForSelector('text=Equipe ('); await larg('ficha'); await cel.click('[data-v=planos]'); await cel.waitForSelector('.planos'); await larg('planos'); await cel.click('[data-v=ajustes]'); await cel.waitForSelector('#c_td'); await larg("ajustes"); for (const x of ["termos", "privacidade"]) { await cel.goto(site + x + "/"); await cel.waitForSelector("h1"); await larg(x); } await cel.context().close();
       await cli.setViewportSize({ width: 390, height: 844 }); await vai(cli, 'conta'); assert.ok(await cli.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await foto(cli, 'cel-conta');
     });
     await passo('encerrar: cliente pede, painel cancela e apaga', async () => {
