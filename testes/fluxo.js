@@ -182,6 +182,14 @@ caso('painel de TV cabe na tela', async p => {
     assert.ok(f[0] <= f[1] && f[2] <= f[3] + 1, n + ' gaiolas: ' + f); await p.keyboard.press('Escape');
   }
 }, { viewport: { width: 1280, height: 720 } });
+caso('astronauta decola ao entrar e não prende a tela', async p => {
+  const entra = async () => { await p.click('[data-act=logout]'); await p.fill('#l_user', 'ana'); await p.fill('#l_pw', 'segredo1'); await p.click('#l_btn'); await p.waitForSelector('#shell:not([hidden])'); };
+  await entra(); assert.equal(await p.locator('.voo svg.astro').count() > 0, true); assert.equal(await p.isHidden('#login'), true);
+  assert.equal(await p.locator('.voo #l_pw').count(), 0);
+  await p.waitForSelector('.voo', { state: 'detached', timeout: 4000 });
+  await entra(); await p.click('#nav [data-v=bip]'); assert.equal(await p.locator('.voo').count(), 0); assert.match(await p.textContent('#view h1'), /Bipagem/);
+  await p.emulateMedia({ reducedMotion: 'reduce' }); await entra(); assert.equal(await p.locator('.voo').count(), 0);
+});
 caso('painel de TV anuncia a gaiola completa', async p => {
   const falta = (await p.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const j = JSON.parse(localStorage[k]); if (j.orders) return j.orders.filter(o => o.coleta === 'Correios' && o.etapa < 2).map(o => [o.codigo, o.etapa]); } catch (e) {} } }));
   await etapa(p, 1); for (const [c, e] of falta) if (!e) await bipa(p, '#scanIn', c);
