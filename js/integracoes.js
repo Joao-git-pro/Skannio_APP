@@ -5,7 +5,7 @@ window.SkannioIntegracoes=function(K){
 var ui=K.ui,esc=K.esc;
 /* id, nome, canal gravado no pedido. Os ids curtos já existiam e estão nos dados salvos: não mude. */
 var GRUPOS=[
-  ['mkt','Marketplaces',[['ml','Mercado Livre','Mercado Livre'],['sp','Shopee','Shopee'],['mg','Magalu','Magalu'],['cb','Casas Bahia','Casas Bahia'],['am','Amazon','Amazon'],['tt','TikTok Shop','TikTok Shop'],['sh','Shein','Shein'],['americanas','Americanas','Americanas'],['aliexpress','AliExpress','AliExpress'],['carrefour','Carrefour','Carrefour'],['madeira','MadeiraMadeira','MadeiraMadeira'],['leroy','Leroy Merlin','Leroy Merlin'],['netshoes','Netshoes','Netshoes'],['dafiti','Dafiti','Dafiti'],['centauro','Centauro','Centauro'],['cea','C&A','C&A'],['riachuelo','Riachuelo','Riachuelo'],['decathlon','Decathlon','Decathlon'],['kabum','KaBuM!','KaBuM!'],['colombo','Lojas Colombo','Lojas Colombo'],['casavideo','Casa&Vídeo','Casa&Vídeo'],['beleza','Beleza na Web','Beleza na Web']]],
+  ['mkt','Marketplaces',[['ml','Mercado Livre','Mercado Livre'],['sp','Shopee','Shopee'],['mg','Magalu','Magalu'],['cb','Casas Bahia','Casas Bahia'],['am','Amazon','Amazon'],['tt','TikTok Shop','TikTok Shop'],['sh','Shein','Shein'],['americanas','Americanas','Americanas'],['aliexpress','AliExpress','AliExpress'],['carrefour','Carrefour','Carrefour'],['madeira','MadeiraMadeira','MadeiraMadeira'],['leroy','Leroy Merlin','Leroy Merlin'],['netshoes','Netshoes','Netshoes'],['dafiti','Dafiti','Dafiti'],['centauro','Centauro','Centauro'],['cea','C&A','C&A'],['riachuelo','Riachuelo','Riachuelo'],['decathlon','Decathlon','Decathlon'],['kabum','KaBuM!','KaBuM!'],['colombo','Lojas Colombo','Lojas Colombo'],['casavideo','Casa&Vídeo','Casa&Vídeo'],['beleza','Beleza na Web','Beleza na Web'],['temu','Temu','Temu'],['kwai','Kwai Shop','Kwai Shop'],['fastshop','Fast Shop','Fast Shop'],['webcont','Webcontinental','Webcontinental'],['lojasmm','Lojas MM','Lojas MM'],['lebiscuit','Le Biscuit','Le Biscuit'],['ferreira','Ferreira Costa','Ferreira Costa'],['paodeacucar','Pão de Açúcar','Pão de Açúcar'],['zattini','Zattini','Zattini'],['marisa','Marisa','Marisa'],['privalia','Privalia','Privalia'],['epoca','Época Cosméticos','Época Cosméticos'],['petlove','Petlove','Petlove'],['rihappy','Ri Happy','Ri Happy'],['drogasil','Raia Drogasil','Raia Drogasil'],['panvel','Panvel','Panvel']]],
   ['loja','Lojas virtuais',[['nv','Nuvemshop','Loja própria'],['woo','WooCommerce','Loja própria'],['shopify','Shopify','Loja própria'],['tray','Tray','Loja própria'],['li','Loja Integrada','Loja própria'],['vtex','VTEX','Loja própria'],['wix','Wix','Loja própria'],['yampi','Yampi','Loja própria'],['bagy','Bagy','Loja própria'],['wake','Wake Commerce','Loja própria'],['magento','Magento','Loja própria'],['presta','PrestaShop','Loja própria'],['opencart','OpenCart','Loja própria']]],
   ['erp','ERPs e hubs',[['bling','Bling'],['tiny','Tiny / Olist'],['omie','Omie'],['anymarket','AnyMarket'],['base','Base (BaseLinker)'],['ideris','Ideris'],['magis','Magis5'],['csv','Outra planilha']]],
   ['log','Entregas',[['correios','Correios'],['melhorenvio','Melhor Envio'],['frenet','Frenet'],['kangu','Kangu'],['jadlog','Jadlog'],['loggi','Loggi'],['jamef','Jamef'],['total','Total Express']]]
@@ -54,8 +54,41 @@ function pagina(c){
   return '<div class="igv"><button class="lk" data-act="ig-x">Todas as integrações</button></div>'
    +'<div class="igh"><span class="igs ig-'+c.g+'" aria-hidden="true">'+esc(sigla(c.nome))+'</span><div><h2>'+esc(c.nome)+'</h2><p class="hint">'+SING[c.g]+'</p></div><span class="stp '+situacao(c)[0]+'">'+situacao(c)[1]+'</span></div>'
    +'<div class="igp"><section class="card">'+direta+'</section>'
-   +(planilha(c)?'<section class="card"><h2 class="ct">Planilha</h2><p>'+(c.id==='csv'?'Funciona com qualquer sistema que exporte Excel (.xlsx) ou CSV.':'No painel '+esc(c.nome)+', exporte os pedidos em Excel (.xlsx) ou CSV e carregue aqui.')+' O Skannio reconhece as colunas'+(mkt?' e ignora pedidos cancelados e do Full':'')+'.</p>'+K.connInfo(c.id)
-     +'<div class="acts"><button class="btn'+(lig?'':' pri')+'" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(mkt?'<button class="btn" data-act="go-etq">Importar etiquetas</button>':'')+(K.S.maps&&K.S.maps[c.id]?'<button class="btn" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div></section>':'')+'</div>';
+   +(planilha(c)?'<section class="card"><h2 class="ct">Planilha</h2><p>'+(c.id==='csv'?'Funciona com qualquer sistema que exporte Excel (.xlsx) ou CSV.':'Exporte os pedidos do painel '+esc(c.nome)+', ou do sistema que você usa com ele, em Excel (.xlsx) ou CSV e carregue aqui.')+' O Skannio reconhece as colunas'+(mkt?' e deixa de fora os pedidos do Full':'')+'.</p>'+K.connInfo(c.id)
+     +'<div class="acts"><button class="btn'+(lig?'':' pri')+'" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(mkt?'<button class="btn" data-act="go-etq">Importar etiquetas</button>':'')+(K.S.maps&&K.S.maps[c.id]?'<button class="btn" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div></section>'+regras(c,adm)+estoque(c,adm):'')+'</div>';
+}
+/* ---------- Regras do canal: o que fazer com cada situação e quanto estoque oferecer ---------- */
+var SITN={devolvido:'Devolvido','sem pagamento':'Aguardando pagamento','já entregue':'Entregue','já enviado':'Enviado'};
+function rg(id){return (K.S.regras||{})[id]||{};}
+function regras(c,adm){
+  var r=rg(c.id),d=adm?'':' disabled';
+  function sel(k,rot,op,v){return '<label class="igr"><span>'+rot+'</span><select data-igr="'+k+'" data-id="'+c.id+'"'+d+'>'+op.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>';}
+  return '<section class="card"><h2 class="ct">Regras dos pedidos</h2><p>O que o Skannio faz com cada situação que vem na planilha.</p><div class="igrs">'
+   +sel('canc','Cancelado',[['1','Cancela aqui'],['','Fica de fora']],r.nc?'':'1')
+   +K.SITS.map(function(s){return sel('ent:'+s,SITN[s]||s,[['','Fica de fora'],['1','Entra para expedir']],(r.ent||[]).indexOf(s)>=0?'1':'');}).join('')
+   +'</div>'+(adm?'':'<p class="hint">Só o administrador muda as regras.</p>')+'</section>';
+}
+function linhasEstoque(c){
+  var res=K.reservas(),seg=rg(c.id).res||0;
+  return K.S.products.map(function(p){return {p:p,q:Math.max(0,Math.floor((p.saldo||0)-(res[p.sku]||0)-seg))};});
+}
+function estoque(c,adm){
+  var l=linhasEstoque(c),z=l.filter(function(x){return !x.q;}).length;
+  if(!l.length)return '';
+  return '<section class="card"><h2 class="ct">Estoque e preço para o canal</h2><p>Gera uma planilha com o que você pode vender agora: saldo menos o que os pedidos já reservaram'+(c.canal?', com o seu preço para '+esc(c.canal):'')+'. Use os valores para atualizar o painel do canal.</p>'
+   +'<label class="igr"><span>Segurar por produto</span><input type="number" inputmode="numeric" min="0" max="9999" step="1" data-igr="res" data-id="'+c.id+'" value="'+(rg(c.id).res||0)+'"'+(adm?'':' disabled')+'></label>'
+   +'<p class="hint">Essas unidades não são oferecidas, para não vender o que acabou de sair em outro canal. '+l.length+(l.length===1?' produto':' produtos')+(z?', '+z+(z===1?' vai com zero':' vão com zero'):'')+'.</p>'
+   +'<div class="acts"><button class="btn" data-act="ig-est" data-id="'+c.id+'">Baixar planilha</button></div></section>';
+}
+function mudaRegra(t){
+  var id=t.getAttribute('data-id'),k=t.getAttribute('data-igr'),r=Object.assign({},rg(id));
+  if(!POR[id]||K.me.perfil!=='admin')return;
+  if(k==='canc'){if(t.value)delete r.nc;else r.nc=true;}
+  else if(k==='res')r.res=Math.min(9999,Math.max(0,Math.round(Number(t.value)||0)));
+  else{var s=k.slice(4);r.ent=(r.ent||[]).filter(function(x){return x!==s;});if(t.value)r.ent.push(s);if(!r.ent.length)delete r.ent;}
+  if(!r.res)delete r.res;
+  K.S.regras=K.S.regras||{};if(Object.keys(r).length)K.S.regras[id]=r;else delete K.S.regras[id];
+  K.save();K.toast('Regra salva para '+POR[id].nome+'.');if(k==='res')K.render();
 }
 function view(){
   if(K.nuvem&&!K.cx.carregado)K.cxCarregar();
@@ -102,12 +135,14 @@ function vincular(k,v){
   K.save();K.render();K.toast('Vinculado a '+p.nome+'. '+n+(n===1?' pedido atualizado':' pedidos atualizados')+(bx?' e estoque baixado do que já tinha saído':'')+'.');
 }
 document.addEventListener('input',function(e){if(e.target.id!=='igq')return;ui.igq=e.target.value;K.$('#iglista').innerHTML=lista();});
+document.addEventListener('change',function(e){if(K.me&&e.target.hasAttribute&&e.target.hasAttribute('data-igr')&&K.allowed('int'))mudaRegra(e.target);});
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-act^="ig"]');if(!b||!K.me||!K.allowed('int'))return;var a=b.getAttribute('data-act');
   if(a==='ig'){ui.ig=b.getAttribute('data-id');ui.cxAviso=null;K.render();window.scrollTo(0,0);}
   else if(a==='ig-x'){ui.ig='';ui.cxAviso=null;K.render();}
   else if(a==='ig-vc')vincular(b.getAttribute('data-id'),K.$('#vc'+b.getAttribute('data-i')).value);
   else if(a==='ig-vx'){var p=K.prodBySku(b.getAttribute('data-id'));if(!p)return;p.vinc=p.vinc.filter(function(k){return k!==b.getAttribute('data-k');});if(!p.vinc.length)delete p.vinc;K.save();K.render();K.toast('Vínculo desfeito. Os pedidos que já entraram não mudam.');}
+  else if(a==='ig-est'){var c=POR[b.getAttribute('data-id')];K.csvDown('estoque-'+norm(c.nome)+'-'+K.todayISO(),['sku','produto','ean','estoque','preco'],linhasEstoque(c).map(function(x){return [x.p.sku,x.p.nome,x.p.ean||'',x.q,K.n2(K.precoDe(x.p,c.canal)||0)];}));}
   else if(a==='ig-f'){ui.igf=b.getAttribute('data-v');K.render();}
 });
 return {view:view,vinculos:vinculos,semVinculo:semVinculo,LISTA:LISTA};

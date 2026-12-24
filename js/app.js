@@ -171,7 +171,7 @@ function arqLoad(){
 var GCOLS=['clientes','orcs','pvendas','caixas','lancs','transf'];
 function arruma(o){
   ['orders','products','sales','returns','movs','scans','history','messages','audit','del','fup'].concat(GCOLS,['deps']).forEach(function(k){if(!Array.isArray(o[k]))o[k]=[];});
-  ['interest','cortes','ass'].forEach(function(k){if(!o[k]||typeof o[k]!=='object')o[k]={};});
+  ['interest','cortes','ass','regras'].forEach(function(k){if(!o[k]||typeof o[k]!=='object')o[k]={};});
   o.movs.forEach(function(m){if(!m.id)m.id='M'+rid();});o.audit.forEach(function(m){if(!m.id)m.id='L'+rid();});
   return o;
 }
@@ -258,6 +258,7 @@ function setEtapa(o,n){
   o.etapa=n;
   return neg;
 }
+function cancPedido(o,mudo){if(o.etapa===2)setEtapa(o,1);o.canc=Date.now();o.cancBy=me.nome;if(!mudo)auditLog(o.codigo,'cancelado',o.etapa,o.id);}
 /* Identificador que não se repete entre aparelhos. */
 function rid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 /* Kit não tem estoque próprio: o que entra ou sai dele mexe nos componentes. */
@@ -414,7 +415,27 @@ function astro(expr,mode,box){
    +'<rect x="72" y="46" width="96" height="68" rx="32" fill="'+I+'"/>'
    +'<path d="M84 62L110 56L94 80L84 84Z" fill="#fff" opacity=".16"/>'
    +eyes+mouth;
-  if(!full)return '<svg class="astro" viewBox="44 2 152 142" role="img" aria-label="Mascote astronauta" xmlns="http://www.w3.org/2000/svg">'+helmet+'</svg>';
+  if(mode==='head')return '<svg class="astro" viewBox="44 2 152 142" role="img" aria-label="Mascote astronauta" xmlns="http://www.w3.org/2000/svg">'+helmet+'</svg>';
+  if(mode==='voa'){
+    /* Em voo: pernas soltas para trás, um braço recolhido e o leitor à frente. O bico do leitor fica em VOA_BICO. */
+    var LV='#4A4A45';
+    return '<svg class="astro voa" viewBox="0 0 312 300" role="img" aria-label="Mascote astronauta voando com o leitor" xmlns="http://www.w3.org/2000/svg"><g transform="rotate(16 120 150)">'
+     +'<g class="jato"><path d="M46 206H80Q84 236 63 282Q42 236 46 206Z" fill="'+L+'"/><path d="M54 206H72Q74 224 63 250Q52 224 54 206Z" fill="#fff"/></g>'
+     +'<rect x="40" y="124" width="46" height="84" rx="14" fill="'+L+'" stroke="'+I+'" stroke-width="5"/><path d="M52 144h22M52 158h22M52 172h22" stroke="'+I+'" stroke-width="4" stroke-linecap="round"/>'
+     +'<g class="perna">'+limb('M110 212Q112 240 92 256',26)+'<g transform="rotate(48 86 262)"><rect x="68" y="253" width="36" height="22" rx="9" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/><rect x="68" y="261" width="36" height="5" fill="'+L+'"/></g></g>'
+     +'<g class="perna b">'+limb('M138 212Q146 238 134 262',26)+'<g transform="rotate(30 130 270)"><rect x="112" y="261" width="36" height="22" rx="9" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/><rect x="112" y="269" width="36" height="5" fill="'+L+'"/></g></g>'
+     +'<rect x="76" y="116" width="88" height="106" rx="32" fill="'+W+'" stroke="'+I+'" stroke-width="5"/>'
+     +'<path d="M150 124Q161 168 150 214L158 214Q171 168 156 124Z" fill="'+SH+'"/>'
+     +'<rect x="94" y="140" width="52" height="44" rx="9" fill="'+I+'"/>'
+     +'<path d="M101 148v20M106 148v20M111 148v20M117 148v20M122 148v20M128 148v20M134 148v20M139 148v20" stroke="'+L+'" stroke-width="2" stroke-linecap="round"/><path d="M103.5 148v20M114 148v20M125 148v20M136.5 148v20" stroke="'+L+'" stroke-width="3.2" stroke-linecap="round"/>'
+     +'<circle cx="104" cy="177" r="2.6" fill="'+L+'"/><circle cx="114" cy="177" r="2.6" fill="'+L+'" opacity=".45"/>'
+     +'<rect x="84" y="196" width="72" height="12" rx="3" fill="'+L+'" stroke="'+I+'" stroke-width="4"/>'
+     +'<rect x="90" y="120" width="60" height="16" rx="8" fill="'+L+'" stroke="'+I+'" stroke-width="4"/>'
+     +limb('M88 146Q62 158 54 186',24)+'<circle cx="53" cy="192" r="13" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/>'
+     +limb('M156 146Q184 164 206 156',24)
+     +'<g transform="rotate(14 206 152)"><rect x="194" y="134" width="46" height="28" rx="8" fill="'+LV+'" stroke="'+I+'" stroke-width="3"/><rect x="200" y="140" width="20" height="8" rx="3" fill="'+L+'"/><rect x="235" y="138" width="9" height="20" rx="3" fill="'+L+'" stroke="'+I+'" stroke-width="2"/><circle cx="208" cy="163" r="13" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/></g>'
+     +helmet.replace('<circle cx="120" cy="11"','<path d="M120 28V16" stroke="'+W+'" stroke-width="3"/><circle cx="120" cy="11"').replace('<path d="M120 30V14" stroke="'+I+'" stroke-width="5"','<path d="M120 30V14" stroke="'+I+'" stroke-width="9"')+'</g></svg>';
+  }
   var tail='';
   if(box==='none'){tail='';}
   else if(box!==false){
@@ -756,7 +777,8 @@ var LIMPA=(function(){
     log:function(x){return {id:idn(x.id),ts:n(x.ts),code:t(x.code),res:idn(x.res),stage:n(x.stage),pedido:t(x.pedido),op:t(x.op)};},
     config:function(d){var tx={},mp={};Object.keys(d.taxas||{}).sort().forEach(function(k){var x=d.taxas[k]||{};tx[t(k)]={pct:n(x.pct),fixo:n(x.fixo)};});
       Object.keys(d.maps||{}).sort().forEach(function(k){var o={};Object.keys(d.maps[k]||{}).sort().forEach(function(c){o[idn(c)]=t(d.maps[k][c]);});mp[idn(k)]=o;});
-      return {taxas:tx,maps:mp,cobertura:Math.min(180,Math.max(1,Math.round(n(d.cobertura))||30)),messages:msgs(d.messages),cortes:cortes(d.cortes),loja:t(d.loja),meta:n(d.meta),confItens:!!d.confItens,ass:ass(d.ass),deps:l(d.deps,function(x){return {id:idn(x.id),nome:t(x.nome)};}),prec:(function(x){x=x||{};return {imp:n(x.imp),emb:n(x.emb),ads:n(x.ads),mg:x.mg==null?20:n(x.mg)};})(d.prec)};}};
+      var rg={};Object.keys(d.regras||{}).sort().forEach(function(k){var x=d.regras[k]||{},y={};if(x.nc)y.nc=true;if(Array.isArray(x.ent)&&x.ent.length)y.ent=l(x.ent,t);if(n(x.res)>0)y.res=Math.min(9999,Math.round(n(x.res)));if(Object.keys(y).length)rg[idn(k)]=y;});
+      return {taxas:tx,maps:mp,regras:rg,cobertura:Math.min(180,Math.max(1,Math.round(n(d.cobertura))||30)),messages:msgs(d.messages),cortes:cortes(d.cortes),loja:t(d.loja),meta:n(d.meta),confItens:!!d.confItens,ass:ass(d.ass),deps:l(d.deps,function(x){return {id:idn(x.id),nome:t(x.nome)};}),prec:(function(x){x=x||{};return {imp:n(x.imp),emb:n(x.emb),ads:n(x.ads),mg:x.mg==null?20:n(x.mg)};})(d.prec)};}};
 })();
 function bkLimpa(d){
   var L=LIMPA,it={},cl={},c=L.config(d);
@@ -791,7 +813,7 @@ function bkRestaura(){
 var NV_URL='https://muxmijnmvuixvdtrvnia.supabase.co',NV_KEY='sb_publishable_PT6P1GGBpoZTS9C8agGOWg_8aOMDFPz',NVK='skannio.nuvem.v1',NV_ESTADO='skannio.nuvem.estado.v1',DOM='equipe.skannio.invalid';
 var sb=null,NV=null,SH={},shOk=false,nvT=null,nvOn=false,nvDeNovo=false,nvLider=false,nvErro='',nvFalhas=0,nvCanal=null,nvVivo=false,nvSolta=null,equipe=null;
 /* Mude ao criar um tipo: a versão antiga pulou esses registros, então o aparelho busca tudo de novo uma vez. */
-var NV_TIPOS=2;
+var NV_TIPOS=3;
 var TIPOS={produto:['products','sku'],pedido:['orders','id'],devolucao:['returns','id'],venda:['sales','id'],mov:['movs','id'],dia:['history','id'],fornecedor:['fornecedores','id'],compra:['compras','id'],conta:['contas','id'],log:['audit','id'],
   cliente:['clientes','id'],orcamento:['orcs','id'],venda_ped:['pvendas','id'],caixa:['caixas','id'],lanc:['lancs','id'],transf:['transf','id']};
 /* Link de e-mail vencido ou já usado volta com o erro no endereço; lê antes de a biblioteca limpar. */
@@ -2039,10 +2061,11 @@ function closeTV(){
 
 /* ---------- Login ---------- */
 function showErr(id,msg){var e=$(id);if(!e)return;e.textContent=msg;e.hidden=!msg;}
-/* Esteira do login: os pacotes andam para a direita; ao cruzar o feixe (x=BX) a etiqueta fica lime.
+/* Esteira do login: o astronauta paira atrás das caixas e bipa cada uma; ao cruzar o feixe (x=BX) a etiqueta fica lime e sobe um visto.
    Duas camadas iguais e sincronizadas, cortadas uma de cada lado do feixe. */
+var VOA_BICO=[238,192],VOA_VISOR=[139.3,82.7];
 function esteiraSVG(){
-  var AX=260,BX=AX+294,P=1200,H=236;
+  var E=.77,TX=316,TY=92,AX=TX-VOA_BICO[0]*E,AY=TY-VOA_BICO[1]*E,BX=480,P=1200,H=236,CICLO=15;
   var boxes=[[10,96,70],[150,70,50],[262,124,98],[432,84,62],[560,62,46],[668,112,84],[832,90,68],[972,72,54],[1084,98,78]];
   function layer(on){
     var g='';
@@ -2059,15 +2082,23 @@ function esteiraSVG(){
   var rol='',legs='';
   for(var r=24;r<2400;r+=48)rol+='<circle class="rol" cx="'+r+'" cy="262" r="10"/>';
   for(var l=60;l<2400;l+=300)legs+='<rect class="leg" x="'+l+'" y="272" width="8" height="27"/>';
-  var ast=astro('normal','full','none').replace('<svg class="astro"','<svg class="astro" x="'+AX+'" y="8" width="240" height="223"');
+  var ast=astro('normal','voa').replace('<svg class="astro voa"','<svg class="astro voa" x="'+AX+'" y="'+AY+'" width="'+312*E+'" height="'+300*E+'"');
+  /* Cada bipe dura um instante do ciclo da esteira: o atraso negativo o acerta com a hora em que a etiqueta cruza o feixe. */
+  var luz='',ok='';
+  boxes.forEach(function(b,i){
+    var cx=b[0]+b[1]/2+(i%2?7:-7),t=((BX-cx+P)%P)/P*CICLO,d=' style="animation-delay:'+(t-CICLO).toFixed(2)+'s"',y=H-b[2]-24;
+    luz+='<path class="bipe"'+d+' d="M'+TX+' '+TY+'L'+BX+' 126V'+H+'Z"/>';
+    ok+='<g class="visto"'+d+'><circle cx="'+BX+'" cy="'+y+'" r="16"/><path d="M'+(BX-7)+' '+y+'l5 6 9 -11"/></g>';
+  });
   return '<svg viewBox="0 0 2400 300" preserveAspectRatio="xMinYMax slice" xmlns="http://www.w3.org/2000/svg">'
    +'<defs><clipPath id="cpA"><rect x="-10" y="0" width="'+(BX+10)+'" height="300"/></clipPath><clipPath id="cpB"><rect x="'+BX+'" y="0" width="2400" height="300"/></clipPath></defs>'
    +'<path class="floor" d="M0 299H2400"/>'+legs+rol
    +'<rect class="belt" x="0" y="'+H+'" width="2400" height="16"/><path class="dash" d="M0 '+(H+8)+'H2400"/>'
+   +'<g class="chega"><path class="vento" d="M'+(AX-70)+' '+(AY+92)+'h54M'+(AX-104)+' '+(AY+134)+'h72M'+(AX-60)+' '+(AY+172)+'h40"/><g class="paira" style="transform-origin:'+TX+'px '+TY+'px">'+ast+'</g></g>'
    +'<g clip-path="url(#cpA)"><g class="run">'+layer(false)+'</g></g>'
    +'<g clip-path="url(#cpB)"><g class="run">'+layer(true)+'</g></g>'
-   +'<path class="beam" d="M'+(AX+192)+' 140L'+BX+' 128V'+H+'Z"/><path class="scanl" d="M'+BX+' 128V'+H+'"/>'
-   +ast+'</svg>';
+   +'<g class="mira"><g class="feixe" style="transform-origin:'+BX+'px '+TY+'px"><path class="beam" d="M'+TX+' '+TY+'L'+BX+' 126V'+H+'Z"/>'+luz+'</g><path class="scanl" d="M'+BX+' 126V'+H+'"/></g>'+ok
+   +'</svg>';
 }
 function paintMascot(){
   var e=$('#esteira'),b=$('#mk2');
@@ -2183,7 +2214,8 @@ function enterApp(u){
   if(location.hash==='#tv')openTV();
   if(saida)saida();
 }
-/* Decolagem: ao entrar, o astronauta liga os jatos e sobe levando a tela de acesso com ele; o feixe do leitor abre o aplicativo.
+/* Decolagem: ao entrar, o astronauta larga a esteira, sobe e vem na direção de quem olha até o visor cobrir a tela;
+   os olhos se fecham numa linha e o visor se abre no aplicativo.
    Voa uma cópia da tela. A de verdade já saiu, então o aplicativo responde desde o começo, e qualquer toque ou tecla encerra o voo.
    O aplicativo não se move por baixo: se ele mudasse de tamanho, o primeiro clique erraria o alvo. */
 var vooFim=null;
@@ -2191,32 +2223,48 @@ function voo(){
   if(vooFim)vooFim();
   var l=$('#login'),a=l.querySelector('svg.astro');
   if(l.hidden||!a||calmo.matches||document.hidden||!l.animate||location.hash==='#tv')return null;
-  var m=a.getScreenCTM(),R={left:m.e,top:m.f,width:312*m.a,height:290*m.d},H=window.innerHeight,topo=window.scrollY,tempos=l.getAnimations({subtree:true}).map(function(x){return x.currentTime;});
+  var m=a.getScreenCTM(),R={left:m.e,top:m.f,width:312*m.a,height:300*m.d},W=window.innerWidth,H=window.innerHeight,topo=window.scrollY,tempos=l.getAnimations({subtree:true}).map(function(x){return x.currentTime;});
   var v=document.createElement('div'),c=l.cloneNode(true);
   v.className='voo';v.setAttribute('aria-hidden','true');v.inert=true;
   [c].concat([].slice.call(c.querySelectorAll('[id]:not(svg *)'))).forEach(function(e){e.removeAttribute('id');});
   [].forEach.call(c.querySelectorAll('input[type=password]'),function(e){e.value=e.value.replace(/[^]/g,'x');});
-  c.querySelector('svg.astro').style.visibility='hidden';[].forEach.call(c.querySelectorAll('.beam,.scanl'),function(e){e.style.visibility='hidden';});
+  c.querySelector('svg.astro').style.visibility='hidden';[].forEach.call(c.querySelectorAll('.mira,.visto,.vento'),function(e){e.style.visibility='hidden';});
   /* O celular pode estar rolado ou com o teclado aberto: o astronauta parte sempre de dentro da tela. */
-  var y=Math.min(R.top,H-R.height*1.1),fumo='';
+  var y=Math.max(0,Math.min(R.top,H-R.height*1.1)),px=VOA_VISOR[0]/312,py=VOA_VISOR[1]/300,G=3,ox=R.left+R.width*px,oy=y+R.height*py,fumo='',raios='';
   for(var i=0;i<7;i++)fumo+='<i style="--x:'+[-150,-105,-60,0,55,100,145][i]+'%;--s:'+[1.1,1.5,1.2,1.7,1.3,1.6,1][i]+'"></i>';
-  v.innerHTML='<div class="voo-t"></div><div class="voo-l"></div><div class="voo-f" style="left:'+(R.left+R.width*.3)+'px;top:'+(y+R.height*.78)+'px;width:'+R.width*.2+'px">'+fumo+'</div>'
-   +'<div class="voo-a" style="left:'+R.left+'px;top:'+y+'px;width:'+R.width+'px;height:'+R.height+'px"><div class="voo-j"><b></b><b></b></div>'+astro('happy','full','none')+'</div>';
+  for(i=0;i<14;i++)raios+='<i style="transform:rotate('+(i*25.7+[0,9,-7][i%3]).toFixed(1)+'deg)"><b></b></i>';
+  v.innerHTML='<div class="voo-t"></div><div class="voo-r">'+raios+'</div><div class="voo-f" style="left:'+(R.left+R.width*.12)+'px;top:'+(y+R.height*.86)+'px;width:'+R.width*.2+'px">'+fumo+'</div>'
+   /* Desenhado em tamanho triplo e reduzido, para não borrar quando chega perto. */
+   +'<div class="voo-a" style="left:'+(ox-R.width*G*px)+'px;top:'+(oy-R.height*G*py)+'px;width:'+R.width*G+'px;height:'+R.height*G+'px;transform-origin:'+px*100+'% '+py*100+'%;transform:scale('+1/G+')">'+astro('normal','voa')+'</div>'
+   +'<div class="voo-p"></div><div class="voo-p b"></div>';
   v.firstChild.appendChild(c);
   document.body.insertBefore(v,document.body.firstChild);
   v.firstChild.scrollTop=topo;
   c.getAnimations({subtree:true}).forEach(function(x,i){if(tempos[i]!=null)x.currentTime=tempos[i];});
   return function(){
     window.scrollTo(0,0);
-    var abre='cubic-bezier(.65,0,.25,1)',t=v.querySelector('.voo-t'),ast=v.querySelector('.voo-a'),dx=Math.max(-R.width*.1,Math.min(window.innerWidth/2-R.left-R.width/2,window.innerWidth*.22));
-    function an(e,q,ms,d,ea){return e.animate(q,{duration:ms,delay:d,easing:ea||SAI,fill:'both'});}
-    an(ast.querySelector('svg'),[{transform:'none'},{transform:'translateY(5%) scale(1.07,.9)',offset:.7},{transform:'none'}],320,0,'ease-out');
-    an(ast.querySelector('.voo-j'),[{transform:'scaleY(.2)',opacity:0},{transform:'scaleY(.6)',opacity:1,offset:.25},{transform:'scaleY(1.25)',opacity:1}],700,140);
-    an(ast,[{transform:'none'},{transform:'translate('+dx+'px,'+-(y+R.height*2.1)+'px) rotate(7deg) scale(1.35)'}],1050,280,abre);
-    [].forEach.call(v.querySelectorAll('.voo-f i'),function(e){an(e,[{transform:'scale(.3)',opacity:0},{opacity:1,offset:.2},{transform:'translateX(var(--x)) scale(var(--s))',opacity:0}],800,240);});
-    an(v.querySelector('.voo-l'),[{opacity:0},{opacity:1}],200,250);
-    an(t,[{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],1000,400,abre);
-    var fim=an(v.querySelector('.voo-l'),[{transform:'translateY(6px)'},{transform:'translateY(-100vh)'}],1000,400,abre);
+    var SOBE=1300,ast=v.querySelector('.voo-a'),dx=W/2-ox,dy=H/2-oy,un=R.width/312,S=1,q=[],n=36;
+    /* Até onde crescer: o visor é um retângulo de 96 por 68 com cantos de 32, e tem de cobrir a tela inteira. */
+    while(Math.hypot(Math.max(0,W/2/(un*S)-16),Math.max(0,H/2/(un*S)-2))>30)S*=1.04;
+    function an(e,q,ms,d,ea){return e.animate(q,{duration:ms,delay:d||0,easing:ea||SAI,fill:'both'});}
+    function suave(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
+    for(var k=0;k<=n;k++){
+      var f=k/n,recua=Math.sin(Math.PI*Math.min(1,f/.26)),u=Math.max(0,(f-.16)/.84),sobe=1-Math.pow(1-suave(u/.8),1.6);
+      q.push({offset:f,transform:'translate('+(dx*suave(u/.86)-R.width*.1*recua).toFixed(1)+'px,'+(dy*sobe+R.height*.09*recua-H*.07*Math.sin(Math.PI*suave(u/.86))).toFixed(1)+'px) rotate('+(-9*recua+10*Math.sin(Math.PI*suave(u/.6))-16*suave((u-.3)/.45)).toFixed(2)+'deg) scale('+(Math.exp(Math.log(S)*Math.pow(u,2.5))*(1-.07*recua)/G).toFixed(4)+')'});
+    }
+    an(ast,q,SOBE,0,'linear');
+    /* O sorriso e o reflexo do visor somem antes, para sobrar só a linha dos olhos. */
+    [].forEach.call(ast.querySelectorAll('.blink~path,[opacity=".16"]'),function(e){an(e,[{opacity:e.getAttribute('opacity')||1},{opacity:0}],120,SOBE-200,'linear');});
+    an(ast.querySelector('.blink'),[{transform:'none'},{transform:'scaleY(.04)'}],170,SOBE-170,'ease-out');
+    [].forEach.call(v.querySelectorAll('.voo-f i'),function(e){an(e,[{transform:'scale(.3)',opacity:0},{opacity:1,offset:.2},{transform:'translateX(var(--x)) scale(var(--s))',opacity:0}],800,180);});
+    [].forEach.call(v.querySelectorAll('.voo-r b'),function(e,i){an(e,[{transform:'translateX(12vmax) scaleX(.1)',opacity:0},{opacity:.9,offset:.4},{transform:'translateX(75vmax) scaleX(1)',opacity:0}],520,620+i%4*70,'cubic-bezier(.5,0,.8,.6)');});
+    an(v.querySelector('.voo-t>*'),[{transform:'none',opacity:1},{transform:'scale(.9)',opacity:0}],620,300,'cubic-bezier(.4,0,.6,1)');
+    /* Com o visor cobrindo tudo, as duas metades pretas assumem o lugar dele e se abrem. */
+    [ast,v.querySelector('.voo-t')].forEach(function(e){an(e,[{opacity:1},{opacity:0}],1,SOBE+20,'step-end');});
+    var fim;[].forEach.call(v.querySelectorAll('.voo-p'),function(e,i){
+      an(e,[{opacity:0},{opacity:1}],1,SOBE,'step-end');
+      fim=an(e,[{transform:'none'},{transform:'translateY('+(i?101:-101)+'%)'}],520,SOBE+60,'cubic-bezier(.7,0,.2,1)');
+    });
     vooFim=function(){
       vooFim=null;v.remove();
       ['pointerdown','keydown'].forEach(function(k){document.removeEventListener(k,corta,true);});
@@ -2712,12 +2760,13 @@ function previewCSV(t){
   return {ok:ok,prob:prob,warn:warn,n:n};
 }
 function impPrevHTML(){
-  var r=ui.impPrev;if(!r)return '';
+  var r=ui.impPrev;if(!r)return '';var cn=r.canc||[];
   function li(a){return a.slice(0,30).map(function(x){return '<li>'+(x[0]?'Linha '+x[0]+': ':'')+esc(x[1])+'</li>';}).join('')+(a.length>30?'<li>e mais '+(a.length-30)+'</li>':'');}
   return '<div class="card formcard" style="margin-top:14px"><h3 class="disp">Prévia</h3><p><b>'+r.ok.length+'</b> '+(r.ok.length===1?'pedido pronto':'pedidos prontos')+' para entrar'+(r.prob.length?', <b>'+r.prob.length+'</b> '+(r.prob.length===1?'aviso do que fica':'avisos do que fica')+' de fora':'')+(r.warn.length?', <b>'+r.warn.length+'</b> com alerta':'')+'.</p>'
+   +(cn.length?'<details open><summary>Serão cancelados aqui, porque o canal cancelou</summary><ul class="pl">'+li(cn.map(function(i){var o=orderById(i);return [0,'pedido '+i+(o&&o.etapa?': já '+(o.etapa===2?'conferido, separe o pacote':'bipado, separe o pacote'):'')];}))+'</ul></details>':'')
    +(r.prob.length?'<details open><summary>Ficam de fora</summary><ul class="pl">'+li(r.prob)+'</ul></details>':'')
    +(r.warn.length?'<details><summary>Entram com alerta</summary><ul class="pl">'+li(r.warn)+'</ul></details>':'')
-   +'<div class="acts"><button class="btn pri" data-act="imp-ok"'+(r.ok.length?'':' disabled')+'>Importar '+r.ok.length+' pedidos</button>'+(r.map?'<button class="btn" data-act="impm-ver">Rever colunas</button>':'')+'<button class="btn" data-act="imp-cancel">Cancelar</button></div></div>';
+   +'<div class="acts"><button class="btn pri" data-act="imp-ok"'+(r.ok.length||cn.length?'':' disabled')+'>'+(r.ok.length||!cn.length?'Importar '+r.ok.length+(r.ok.length===1?' pedido':' pedidos'):'')+(cn.length?(r.ok.length?' e cancelar ':'Cancelar ')+cn.length+(r.ok.length?'':cn.length===1?' pedido':' pedidos'):'')+'</button>'+(r.map?'<button class="btn" data-act="impm-ver">Rever colunas</button>':'')+'<button class="btn" data-act="imp-cancel">'+(cn.length?'Voltar sem mudar':'Cancelar')+'</button></div></div>';
 }
 function impUndoHTML(){
   var li=S.lastImport;if(!li)return '';
@@ -3064,13 +3113,28 @@ function impColeta(v,canal){
   if(canal==='Amazon'){if(/dba|amazon/.test(n))return 'Amazon DBA';}
   return String(v).trim();
 }
+function regraDe(src){return (S.regras||{})[src]||{};}
+/* Pedidos que o canal cancelou e que ainda estão aqui. O pacote com várias vendas só cai quando todas foram canceladas. */
+function impCancelar(c,src){
+  var canal=(IMP_ORIG[src]||{}).canal,l=[],av=[];
+  ativos().forEach(function(o){
+    if(canal&&o.canal!==canal)return;
+    var vs=o.vendas?String(o.vendas).split(', '):[c.canc[o.id]?o.id:o.id.replace(/\/\d+B*$/,'')],k=vs.filter(function(v){return c.canc[v];});
+    if(!k.length)return;
+    if(k.length<vs.length||vs.some(function(v){return c.vivo[v];}))av.push([0,'pedido '+o.id+': só uma parte foi cancelada no canal. Confira antes de enviar']);
+    else if(o.saida)av.push([0,'pedido '+o.id+' foi cancelado no canal, mas já saiu na coleta']);
+    else l.push(o.id);
+  });
+  return {ids:l,av:av};
+}
 function impConverter(d){
-  d=d||ui.impMap;var m=d.m,src=d.src,pac={},ordem=[],multi=0,junt=0,fora={},full=0,semCod=0;
+  d=d||ui.impMap;var m=d.m,src=d.src,pac={},ordem=[],multi=0,junt=0,fora={},full=0,semCod=0,rg=regraDe(d.src),canc={},vivo={};
   function cel(r,k){return m[k]==null||m[k]===''?'':String(r[m[k]]==null?'':r[m[k]]).trim();}
   d.rows.forEach(function(r){
     var id=cel(r,'pedido');if(!id)return;
     var stt=impNorm(cel(r,'status'));
-    if(stt){for(var i=0;i<IMP_FORA.length;i++){if(IMP_FORA[i][0].test(stt)){fora[IMP_FORA[i][1]]=(fora[IMP_FORA[i][1]]||0)+1;return;}}}
+    if(stt){for(var i=0;i<IMP_FORA.length;i++){if(IMP_FORA[i][0].test(stt)){if(i&&(rg.ent||[]).indexOf(IMP_FORA[i][1])>=0)break;if(!i)canc[id]=1;fora[IMP_FORA[i][1]]=(fora[IMP_FORA[i][1]]||0)+1;if(i)vivo[id]=1;return;}}}
+    vivo[id]=1;
     var envio=cel(r,'coleta');if(IMP_FULL.test(impNorm(envio))){full++;return;}
     var sku=cel(r,'sku').toUpperCase(),p=(sku&&prodBySku(sku))||prodVinc(sku,cel(r,'produto')),prod=p?p.nome:(cel(r,'produto')||sku||'Sem descrição'),qs=cel(r,'qtd'),q=qs?num(qs):1,cod=cel(r,'codigo').toUpperCase().replace(/\s/g,'').replace(/\.0+$/,'');
     if(!(q>=1)||q!==Math.round(q))q=qs; /* a prévia recusa a linha e mostra o valor */
@@ -3086,7 +3150,7 @@ function impConverter(d){
     var x=pac[k],ks=Object.keys(x.itens);if(ks.length>1)multi++;if(x.ids.length>1)junt++;
     ks.forEach(function(prod){out.push([x.ids[0],x.canal,prod,x.cod,x.coleta,x.itens[prod],x.rast,x.sku[prod],x.ids.length>1?x.ids.join(', '):''].map(lim).join(';'));});
   });
-  return {txt:out.join('\n'),multi:multi,junt:junt,fora:fora,full:full,semCod:semCod};
+  return {txt:out.join('\n'),multi:multi,junt:junt,fora:fora,full:full,semCod:semCod,canc:rg.nc?{}:canc,vivo:vivo};
 }
 
 function impMapHTML(){
@@ -3119,6 +3183,7 @@ function impAplicar(){
   if(c.full)r.prob.unshift([0,c.full+(c.full===1?' venda é':' vendas são')+' do Full/FBA: quem envia é o marketplace, não entra na expedição']);
   if(d.extra)d.extra.forEach(function(x){r.prob.push(x);});
   if(d.resta)r.warn.unshift([0,'faltam '+d.resta+' pedidos: busque de novo para trazer o restante']);
+  var cc=impCancelar(c,d.src);r.canc=cc.ids;r.warn=cc.av.concat(r.warn);
   r.src=d.src;r.map=d.api?null:d;ui.impMap=null;ui.impPrev=r;render();
 }
 function zipLer(buf){
@@ -3239,7 +3304,7 @@ document.addEventListener('click',function(e){
   var a=b.getAttribute('data-act'),id=b.getAttribute('data-id');
   if(a==='scan-pick'){scan(b.getAttribute('data-code'),false,id);focusScan();return;}
   if(a==='tbl-csv'){tblCsv();return;}
-  if(a==='imp-ok'){var r=ui.impPrev;if(!r)return;S.orders=S.orders.concat(r.ok);S.connLog=S.connLog||{};S.connLog[r.src||ui.impSrc||'csv']={ts:Date.now(),n:r.ok.length};ui.impText='';S.lastImport={ts:Date.now(),ids:r.ok.map(function(o){return o.id;})};ui.impPrev=null;save();ui.sub.pedidos='l';render();toast(r.ok.length+' pedidos importados');return;}
+  if(a==='imp-ok'){var r=ui.impPrev;if(!r)return;S.orders=S.orders.concat(r.ok);S.connLog=S.connLog||{};S.connLog[r.src||ui.impSrc||'csv']={ts:Date.now(),n:r.ok.length};ui.impText='';var nc=0;(r.canc||[]).forEach(function(i){var o=orderById(i);if(!o||o.canc||o.saida)return;cancPedido(o);nc++;});if(r.ok.length)S.lastImport={ts:Date.now(),ids:r.ok.map(function(o){return o.id;})};ui.impPrev=null;save();ui.sub.pedidos='l';render();renderTV();toast(r.ok.length+(r.ok.length===1?' pedido importado':' pedidos importados')+(nc?' e '+nc+(nc===1?' cancelado':' cancelados'):''));return;}
   if(a==='imp-cancel'){ui.impPrev=null;render();return;}
   if(a==='imp-undo'){var li=S.lastImport;if(!li)return;var n0=S.orders.length;S.orders=S.orders.filter(function(o){var tira=li.ids.indexOf(o.id)>=0&&o.etapa===0;if(tira)nvDel('pedido',o.id);return !tira;});var rem=n0-S.orders.length;S.lastImport=null;save();render();toast(rem+' pedidos removidos');return;}
   if(a==='pa-yes'){printAnswer(true);return;}
@@ -3289,7 +3354,7 @@ document.addEventListener('click',function(e){
     var pid=b.getAttribute('data-id'),po=S.orders.filter(function(x){return x.id===pid;})[0];if(!po)return;
     if(a==='ped-canc'){ui.confirm='canc';painelPedido(pid);return;}
     if(a==='ped-volta')setEtapa(po,po.etapa-1);
-    else if(a==='ped-canc-do'){if(po.etapa===2)setEtapa(po,1);po.canc=Date.now();po.cancBy=me.nome;}
+    else if(a==='ped-canc-do')cancPedido(po,1);
     else{po.canc=0;po.cancBy='';}
     auditLog(po.codigo,a==='ped-volta'?'voltou':a==='ped-canc-do'?'cancelado':'reativado',po.etapa,po.id);ui.confirm=null;ui.undo=null;save();render();renderTV();painelPedido(pid);return;
   }
@@ -3708,7 +3773,7 @@ setInterval(function(){
 document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var k=t.getAttribute('data-cxauto');if(k){S.cxAuto=S.cxAuto||{};S.cxAuto[k]=t.checked;S.cxUlt=S.cxUlt||{};S.cxUlt[k]=t.checked?0:Date.now();save();toast(t.checked?'Vai buscar pedidos do '+CX[k].nome+' a cada 15 min enquanto o app estiver aberto.':'Busca automática desligada.');}});
 
 /* ---------- Central de integrações (js/integracoes.js) ---------- */
-var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxCarregar:cxCarregar,connInfo:connInfo,itens:itens,itemProd:itemProd,ativos:ativos,resumoItens:resumoItens,prodBySku:prodBySku,vincK:vincK,mov:mov,precoDe:precoDe,save:save,toast:toast});
+var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxCarregar:cxCarregar,connInfo:connInfo,itens:itens,itemProd:itemProd,ativos:ativos,resumoItens:resumoItens,prodBySku:prodBySku,vincK:vincK,mov:mov,precoDe:precoDe,reservas:reservas,csvDown:csvDown,n2:n2,todayISO:todayISO,SITS:IMP_FORA.slice(1).map(function(x){return x[1];}),save:save,toast:toast});
 IG.LISTA.forEach(function(c){if(c.g!=='log'&&!IMP_ORIG[c.id])IMP_ORIG[c.id]=c.canal?{nome:c.nome,canal:c.canal}:{nome:c.nome};});
 
 /* ---------- Gestão comercial (js/gestao.js) ---------- */

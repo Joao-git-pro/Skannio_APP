@@ -81,9 +81,9 @@ input:autofill{-webkit-text-fill-color:var(--ink);caret-color:var(--ink);box-sha
 .pw{display:grid;grid-template-columns:1fr auto;gap:8px}
 .pw2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:420px){.pw2{grid-template-columns:1fr}}
-.esteira{height:300px;min-width:0}
-.esteira>svg{display:block;width:100%;height:100%}
-.esteira svg.astro{width:240px;height:223px}
+.esteira{height:300px;min-width:0;overflow-x:clip;overflow-y:visible}
+.esteira>svg{display:block;width:100%;height:100%;overflow:visible}
+.esteira svg.astro{width:240px;height:231px}
 .esteira .bx{fill:var(--card);stroke:var(--ink);stroke-width:3}
 .esteira .sm{fill:none;stroke:var(--ink);stroke-width:1.5}
 .esteira .tp{fill:var(--line)}
@@ -97,7 +97,24 @@ input:autofill{-webkit-text-fill-color:var(--ink);caret-color:var(--ink);box-sha
 .esteira .floor{stroke:var(--line2);stroke-width:2}
 .esteira .beam{fill:#CCFF00;opacity:.42}
 .esteira .scanl{stroke:#CCFF00;stroke-width:4}
-.esteira .run{animation:run 18s linear infinite}
+.esteira .run{animation:run 15s linear infinite}
+/* O bico do leitor é o ponto fixo do balanço; o feixe entorta junto com ele e continua acertando a mesma linha. */
+.esteira .chega{animation:chega 1.1s cubic-bezier(.16,1,.3,1) backwards}
+.esteira .paira{animation:paira 3.2s ease-in-out infinite alternate}
+.esteira .feixe{animation:feixe 3.2s ease-in-out infinite alternate}
+.esteira .mira{animation:acende .25s .8s ease-out backwards}
+.esteira .vento{fill:none;stroke:var(--line2);stroke-width:4;stroke-linecap:round;stroke-dasharray:26 60;animation:vento .9s linear infinite}
+.esteira .bipe{fill:#CCFF00;opacity:0;animation:bipe 15s linear infinite}
+.esteira .visto{opacity:0;transform-box:fill-box;transform-origin:center;animation:visto 15s linear infinite}
+.esteira .visto circle{fill:#CCFF00;stroke:#000;stroke-width:3}
+.esteira .visto path{fill:none;stroke:#000;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+@keyframes chega{from{transform:translate(-460px,-70px) rotate(8deg)}}
+@keyframes paira{from{transform:translateY(-7px) rotate(-2deg)}to{transform:translateY(7px) rotate(2deg)}}
+@keyframes feixe{from{transform:skewY(2.44deg)}to{transform:skewY(-2.44deg)}}
+@keyframes acende{from{opacity:0}}
+@keyframes vento{to{stroke-dashoffset:86}}
+@keyframes bipe{0%{opacity:0}.4%{opacity:.75}2.2%,100%{opacity:0}}
+@keyframes visto{0%{opacity:0;transform:translate(0,14px) scale(.6)}1.3%{opacity:1;transform:translate(16px,-5px) scale(1.12)}2.4%{transform:translate(29px,0) scale(1)}7%{opacity:1;transform:translate(84px,0) scale(1)}8.4%,100%{opacity:0;transform:translate(101px,-9px) scale(1)}}
 @keyframes run{from{transform:translateX(-1200px)}to{transform:translateX(0)}}
 @keyframes dash{to{stroke-dashoffset:-40}}
 
@@ -105,14 +122,12 @@ input:autofill{-webkit-text-fill-color:var(--ink);caret-color:var(--ink);box-sha
 .voo{position:fixed;inset:0;z-index:75;pointer-events:none;overflow:clip}
 .voo *{transition:none!important}
 .voo-t{position:absolute;inset:0;overflow:hidden;background:var(--bg)}
-.voo-l{position:absolute;inset:auto 0 0;height:6px;background:#CCFF00}
-.voo-l::before{content:"";position:absolute;inset:auto 0 100%;height:18vh;background:linear-gradient(0deg,rgba(204,255,0,.42),rgba(204,255,0,0))}
-.voo-a{position:absolute;transform-origin:42% 50%}
-.voo-a svg{position:relative;transform-origin:42% 100%}
-.voo-j{position:absolute;left:26%;top:90%;width:27%;height:52%;display:flex;justify-content:space-between;transform-origin:top}
-.voo-j b{width:42%;background:linear-gradient(#fff 0 12%,#CCFF00 34%,rgba(204,255,0,0));clip-path:polygon(18% 0,82% 0,100% 30%,50% 100%,0 30%);transform-origin:top;animation:jato .09s ease-in-out infinite alternate}
-.voo-j b+b{animation-delay:-.05s}
-@keyframes jato{from{transform:scaleY(.86)}to{transform:scaleY(1.08)}}
+.voo-a{position:absolute}
+.voo-r{position:absolute;left:50%;top:50%}
+.voo-r i{position:absolute;width:0;height:0}
+.voo-r b{position:absolute;width:22vmax;height:5px;margin-top:-2px;border-radius:3px;background:#CCFF00;transform-origin:left;opacity:0}
+.voo-p{position:absolute;inset:0 0 50%;background:#000;border-bottom:5px solid #CCFF00;opacity:0}
+.voo-p.b{inset:50% 0 0;border:0;border-top:5px solid #CCFF00}
 .voo-f{position:absolute}
 .voo-f i{position:absolute;inset:0 auto auto 0;width:100%;aspect-ratio:1;border-radius:50%;background:var(--card);border:2.5px solid var(--ink);opacity:0}
 
@@ -548,6 +563,11 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
 /* Mascote */
 .astro{display:block;width:100%;height:auto;overflow:visible}
 .astro .fl{animation:aFloat 6s ease-in-out infinite;transform-origin:150px 150px}
+.astro .jato{transform-box:fill-box;transform-origin:50% 0;animation:jato .11s ease-in-out infinite alternate}
+.astro .perna{transform-box:fill-box;transform-origin:70% 0;animation:perna 1.6s ease-in-out infinite alternate}
+.astro .perna.b{animation-delay:-.8s}
+@keyframes jato{from{transform:scaleY(.82)}to{transform:scale(1.05,1.12)}}
+@keyframes perna{from{transform:rotate(-4deg)}to{transform:rotate(5deg)}}
 .astro .blink{animation:aBlink 5s infinite;transform-origin:center;transform-box:fill-box}
 @keyframes aFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 @keyframes aBlink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
@@ -616,7 +636,7 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
   .lg-top{grid-template-columns:minmax(0,1fr);max-width:520px;padding-top:28px;gap:28px}
   .lg-brand .wm{font-size:clamp(52px,15.5vw,84px)}
   .lg-brand p{margin-top:16px}
-  .esteira{height:190px}
+  .esteira{height:190px;margin-top:36px}
 }
 @media (max-width:640px){
   #barDate,.user button>span:last-child{display:none}
@@ -628,7 +648,7 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
   .etq-foot{padding:12px 20px}
   .leg{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px}
 }
-@media (prefers-reduced-motion:reduce){.flash.go{animation:none}.astro *,.rm .astro,.esteira .run,.esteira .dash{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.flash.go{animation:none}.astro *,.rm .astro,.esteira *{animation:none!important}}
 
 /* Nuvem */
 .nvpill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.82rem;font-weight:600;border:1px solid var(--line,#ccc)}
