@@ -63,12 +63,52 @@ function view(){
   if(c)return av+pagina(c);
   return av+'<div class="tools"><input type="search" id="igq" placeholder="Buscar canal, loja virtual, ERP ou transportadora" aria-label="Buscar integração" value="'+esc(ui.igq||'')+'"></div>'+filtros()+'<div id="iglista">'+lista()+'</div>';
 }
+/* ---------- Produtos: liga o código que vem do canal ao produto do estoque ---------- */
+function semVinculo(){
+  var m={},l=[];
+  K.ativos().forEach(function(o){K.itens(o).forEach(function(i){
+    if(K.itemProd(i))return;var k=K.vincK(i.sku||i.nome);if(!k)return;
+    if(!m[k]){m[k]={k:k,sku:i.sku,nome:i.nome,canais:[],n:0};l.push(m[k]);}
+    m[k].n+=i.qtd;if(m[k].canais.indexOf(o.canal)<0)m[k].canais.push(o.canal);
+  });});
+  return l.sort(function(a,b){return b.n-a.n;});
+}
+function rot(p){return p.sku+' · '+p.nome;}
+/* Só sugere com certeza: código de barras igual ou nome igual, sem contar acento e pontuação. */
+function sugestao(x){var c=norm(x.sku),n=norm(x.nome);return K.S.products.filter(function(p){return (c&&(c===norm(p.sku)||c===norm(p.ean)))||n===norm(p.nome);})[0];}
+function vinculos(){
+  var l=semVinculo(),ja=K.S.products.filter(function(p){return p.vinc&&p.vinc.length;});
+  return '<datalist id="vcp">'+K.S.products.map(function(p){return '<option value="'+esc(rot(p))+'"></option>';}).join('')+'</datalist>'
+   +'<h2 class="sec">Sem vínculo</h2>'+(l.length?'<p class="hint vch">Estes produtos vieram dos canais com um código que o estoque não conhece. Vincule uma vez e as próximas importações já entram certas.</p><ul class="vcl">'+l.map(function(x,i){
+      var g=sugestao(x);
+      return '<li><div class="vcn"><b>'+esc(x.nome)+'</b><span class="hint">'+(x.sku?'<span class="mono">'+esc(x.sku)+'</span>, ':'')+esc(x.canais.join(', '))+', '+x.n+(x.n===1?' unidade':' unidades')+'</span></div><label class="field"><span>Produto do estoque</span><input list="vcp" id="vc'+i+'" autocomplete="off" placeholder="Digite o nome ou o SKU" value="'+(g?esc(rot(g)):'')+'"></label><button class="btn pri" data-act="ig-vc" data-id="'+esc(x.k)+'" data-i="'+i+'">Vincular</button></li>';
+    }).join('')+'</ul>':'<div class="card"><p>'+(K.ativos().length?'Todos os produtos dos pedidos estão ligados ao estoque.':'Quando um pedido trouxer um código que o estoque não conhece, ele aparece aqui para você vincular.')+'</p></div>')
+   +(ja.length?'<h2 class="sec">Vinculados</h2><ul class="vcl">'+ja.map(function(p){return '<li><div class="vcn"><b>'+esc(p.nome)+'</b><span class="hint mono">'+esc(p.sku)+'</span></div><div class="vct">'+p.vinc.map(function(k){return '<button class="btn sm" data-act="ig-vx" data-id="'+esc(p.sku)+'" data-k="'+esc(k)+'" aria-label="Desvincular '+esc(k)+'">'+esc(k)+' <span aria-hidden="true">×</span></button>';}).join('')+'</div></li>';}).join('')+'</ul>':'');
+}
+function vincular(k,v){
+  var p=K.prodBySku(String(v).split(' · ')[0].trim()),n=0,bx=0,S=K.S;
+  if(!p){K.toast('Escolha um produto da lista.');return;}
+  p.vinc=(p.vinc||[]).concat(k);
+  K.ativos().forEach(function(o){
+    var its=K.itens(o),mexeu=false;
+    its.forEach(function(i,x){
+      if(K.itemProd(i)||K.vincK(i.sku||i.nome)!==k)return;
+      i.sku=p.sku;i.nome=p.nome;mexeu=true;
+      /* O pacote já conferido saiu sem baixar este item: baixa agora, com a mesma chave que a conferência usaria. */
+      if(o.bx&&!o.baixa){var id='E'+o.id+'-'+x+'-'+(o.bn||0);K.mov('venda',p.sku,-i.qtd,o.id,id);S.sales.unshift({id:id,ts:o.t2||Date.now(),canal:o.canal,sku:p.sku,produto:p.nome,qtd:i.qtd,valor:Math.round(K.precoDe(p,o.canal)*i.qtd*100)/100,custo:p.custo,pedido:o.id,op:K.me.nome});bx++;}
+    });
+    if(mexeu){o.itens=its;o.produto=K.resumoItens(its);n++;}
+  });
+  K.save();K.render();K.toast('Vinculado a '+p.nome+'. '+n+(n===1?' pedido atualizado':' pedidos atualizados')+(bx?' e estoque baixado do que já tinha saído':'')+'.');
+}
 document.addEventListener('input',function(e){if(e.target.id!=='igq')return;ui.igq=e.target.value;K.$('#iglista').innerHTML=lista();});
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-act^="ig"]');if(!b||!K.me||!K.allowed('int'))return;var a=b.getAttribute('data-act');
   if(a==='ig'){ui.ig=b.getAttribute('data-id');ui.cxAviso=null;K.render();window.scrollTo(0,0);}
   else if(a==='ig-x'){ui.ig='';ui.cxAviso=null;K.render();}
+  else if(a==='ig-vc')vincular(b.getAttribute('data-id'),K.$('#vc'+b.getAttribute('data-i')).value);
+  else if(a==='ig-vx'){var p=K.prodBySku(b.getAttribute('data-id'));if(!p)return;p.vinc=p.vinc.filter(function(k){return k!==b.getAttribute('data-k');});if(!p.vinc.length)delete p.vinc;K.save();K.render();K.toast('Vínculo desfeito. Os pedidos que já entraram não mudam.');}
   else if(a==='ig-f'){ui.igf=b.getAttribute('data-v');K.render();}
 });
-return {view:view,LISTA:LISTA};
+return {view:view,vinculos:vinculos,semVinculo:semVinculo,LISTA:LISTA};
 };

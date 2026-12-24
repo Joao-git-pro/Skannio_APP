@@ -198,6 +198,10 @@ function num(s){
   return /^-?\d+(\.\d+)?$/.test(t)?Number(t):NaN;
 }
 function prodBySku(s){return S.products.filter(function(p){return p.sku===s;})[0];}
+/* Código ou nome que o canal usa para um produto do cadastro. Fica guardado no produto, em vinc. */
+function vincK(v){return String(v||'').toUpperCase().replace(/[;\r\n"]/g,' ').replace(/\s+/g,' ').trim().slice(0,120);}
+function prodVinc(sku,nome){var k=vincK(sku)||vincK(nome);return k?S.products.filter(function(p){return p.vinc&&p.vinc.indexOf(k)>=0;})[0]:undefined;}
+function prodCanal(sku,nome){return (sku&&prodBySku(sku))||prodVinc(sku,nome)||prodByName(nome);}
 function prodByName(n){return S.products.filter(function(p){return p.nome===n;})[0];}
 function prodByCode(c){c=String(c).trim().toUpperCase();if(!c)return;var e=S.products.filter(function(p){return String(p.ean).toUpperCase()===c;});if(e.length)return e[0];return S.products.filter(function(p){return p.sku.toUpperCase()===c;})[0];}
 /* O QR Code pode trazer o rastreio no meio de outros dados. Só aceita se sobrar um único código conhecido. */
@@ -458,7 +462,7 @@ var ICON={
   int:'<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"/>',
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20c0-2.6-1.6-4.6-4-5.5"/>'
 };
-var NAV=[['Início',[['hoje','Hoje'],['painel','Painel']]],['Vendas',[['pv','Pedidos de venda'],['vendas','Vendas e balcão'],['cli','Clientes']]],['Expedição',[['bip','Bipagem'],['pedidos','Pacotes'],['etq','Etiquetas'],['gaiolas','Gaiolas'],['fechar','Fechamento'],['hist','Histórico'],['dev','Devoluções']]],['Produtos',[['est','Estoque'],['cat','Kits e preços'],['compras','Compras']]],['Dinheiro',[['fin','Financeiro'],['caixa','Caixas e bancos'],['rel','Relatórios']]],['Sistema',[['int','Integrações'],['users','Usuários']]]];
+var NAV=[['Início',[['hoje','Hoje'],['painel','Painel'],['int','Integrações']]],['Vendas',[['pv','Pedidos de venda'],['vendas','Vendas e balcão'],['cli','Clientes']]],['Expedição',[['bip','Bipagem'],['pedidos','Pacotes'],['etq','Etiquetas'],['gaiolas','Gaiolas'],['fechar','Fechamento'],['hist','Histórico'],['dev','Devoluções']]],['Produtos',[['est','Estoque'],['cat','Kits e preços'],['compras','Compras']]],['Dinheiro',[['fin','Financeiro'],['caixa','Caixas e bancos'],['rel','Relatórios']]],['Sistema',[['users','Usuários']]]];
 function head(t,d,right){return '<div class="ph"><h1 class="disp">'+t+'</h1>'+(right||'')+'</div>';}
 function subs(view,items){
   var cur=ui.sub[view]||items[0][0];
@@ -477,6 +481,7 @@ function viewHoje(){
   if(!S.orders.length&&!S.products.length&&!S.history.length)
     return head('Comece por aqui')+'<ol class="passos">'
      +'<li><div><h2>Cadastre os produtos</h2><p class="hint">Com código de barras, preço e saldo. Assim a conferência baixa o estoque sozinha.</p></div><button class="btn" data-act="ir" data-v="est" data-s="n">Cadastrar produto</button></li>'
+     +(allowed('int')?'<li><div><h2>Ligue seus canais de venda</h2><p class="hint">Mercado Livre, Shopee, Magalu, loja virtual ou seu ERP.</p></div><button class="btn" data-act="ir" data-v="int" data-s="c">Ver integrações</button></li>':'')
      +'<li><div><h2>Importe os pedidos do dia</h2><p class="hint">Cole ou carregue a planilha do seu ERP.</p></div><button class="btn pri" data-act="ir" data-v="pedidos" data-s="imp">Importar pedidos</button></li>'
      +(me.perfil==='admin'?'<li><div><h2>Crie os acessos da equipe</h2><p class="hint">Escritório imprime, galpão confere.</p></div><button class="btn" data-act="ir" data-v="users" data-s="n">Adicionar pessoa</button></li>':'')+'</ol>';
   var av=[],at=atrasados().length,ef=eoFalta().length,an=S.returns.filter(function(r){return r.status==='Em análise';}).length,low=S.products.filter(function(p){return !p.kit&&p.saldo<=p.minimo;}).length,ca=ativos().filter(function(o){return o.etapa===1;}).length;
@@ -488,6 +493,7 @@ function viewHoje(){
   var pe=S.pvendas.filter(function(o){return o.st==='aprovado'&&!o.exp;}).length;add(pe,pe===1?'pedido de venda aprovado para enviar':'pedidos de venda aprovados para enviar','','pv','p','aprovado');
   add(an,an===1?'devolução espera uma decisão':'devoluções esperam uma decisão','','dev','f','Em análise');
   add(low,low===1?'produto no estoque mínimo':'produtos no estoque mínimo','low','est','s','low');
+  var sv=allowed('int')?IG.semVinculo().length:0;add(sv,sv===1?'produto dos canais sem vínculo com o estoque':'produtos dos canais sem vínculo com o estoque','low','int','v');
   var dBk=S.bk?Math.floor((Date.now()-S.bk)/864e5):null;
   if(!S.sample&&me.perfil==='admin'&&(dBk==null||dBk>=7))av.push('<li><button data-act="ir" data-v="int" data-s="d"><b class="low">!</b><span>'+(dBk==null?'Nenhuma cópia de segurança baixada':'Última cópia de segurança há '+dBk+' dias')+'</span><i aria-hidden="true">›</i></button></li>');
   var px=gs.filter(function(g){return g.conf<g.total&&g.m!=null;})[0],h=salesSince(1),ini=startOfDay(Date.now()),on=S.sales.filter(function(s){return s.ts>=ini-864e5&&s.ts<ini;});
@@ -681,6 +687,7 @@ function viewInt(){
      +'<details class="ajuda"><summary>Apagar os dados da loja</summary><p>Apaga pedidos, produtos, vendas, devoluções, compras e contas em todos os aparelhos, sem volta. Os dias fechados ficam. Baixe uma cópia antes.</p><label class="field" style="margin:10px 0"><span>Digite APAGAR para confirmar</span><input id="zeraTxt" type="text" autocomplete="off"></label><button class="btn bad" data-act="nvzera">Apagar dados da loja</button></details></div>'
     :'<div class="card formcard"><h2 class="disp ct">Use em vários aparelhos</h2><p>Com a conta da loja, o que um aparelho bipa ou cadastra aparece nos outros em segundos, e cada pessoa entra com o próprio usuário. Sem internet, a bipagem continua e sobe depois.</p><p class="hint">Você pode levar os dados deste aparelho para a conta.</p>'+(sb?'<div class="acts"><button class="btn pri" data-act="nvconta" data-v="criar">Criar conta da loja</button><button class="btn" data-act="nvconta" data-v="entrar">Já tenho conta</button></div>':'<div class="alert">A biblioteca da nuvem não carregou. Recarregue a página com internet.</div>')+'</div>';
   else if(s==='c'){body=IG.view();
+  }else if(s==='v'){body=IG.vinculos();
   }else if(s==='p'){
     body='<p class="hint" style="margin-bottom:12px">O app reconhece o canal pelo formato do código bipado.</p><div class="tbl-wrap"><table style="min-width:420px"><thead><tr><th>Canal</th><th>Padrão do código</th></tr></thead><tbody>'+RULES.map(function(r){return '<tr><td>'+esc(r.canal)+'</td><td class="m">'+esc(r.desc)+'</td></tr>';}).join('')+'</tbody></table></div>';
   }else{
@@ -692,7 +699,7 @@ function viewInt(){
      +(ui.bkNovo?'<div class="confirm"><span>Trocar os dados atuais pela cópia? Ela tem '+ui.bkNovo.orders.length+' pedidos na lista, '+ui.bkNovo.history.length+' dias fechados e '+ui.bkNovo.products.length+' produtos.</span><button class="btn bad" data-act="bk-ok">Restaurar</button><button class="btn" data-act="bk-x">Cancelar</button></div>'
        :'<div class="acts"><button class="btn pri" data-act="bk-down">Baixar cópia</button>'+(NV?'':'<label class="btn" for="bkFile" style="cursor:pointer">Restaurar cópia</label>')+'<input id="bkFile" type="file" accept=".json,application/json" hidden></div>')+'</div>';
   }
-  return head('Integrações','Ligue os canais onde você vende. Os pedidos entram em Pacotes, prontos para bipar.')+subs('int',[['c','Canais'],['n','Conta da loja'],['p','Padrões de código'],['d',NV?'Cópia de segurança':'Dados do aparelho']])+body;
+  return head('Integrações','Ligue os canais onde você vende. Os pedidos entram em Pacotes, prontos para bipar.')+subs('int',[['c','Canais'],['v','Produtos'+(IG.semVinculo().length?' ('+IG.semVinculo().length+')':'')],['n','Conta da loja'],['p','Padrões de código'],['d',NV?'Cópia de segurança':'Dados do aparelho']])+body;
 }
 function bkBaixa(){
   var d={app:'skannio',v:1,em:Date.now(),dados:S};
@@ -725,7 +732,7 @@ var LIMPA=(function(){
     transf:function(x){return {id:idn(x.id),ts:n(x.ts),sku:t(x.sku),qtd:Math.max(1,Math.round(n(x.qtd))),de:idn(x.de),para:idn(x.para),op:t(x.op)};},
     produto:function(p){var r={sku:idn(p.sku),nome:t(p.nome),ean:t(p.ean),preco:n(p.preco),custo:n(p.custo),minimo:n(p.minimo),forn:idn(p.forn),saldo:n(p.saldo)};
       if(p.pai)r.pai=idn(p.pai);if(Array.isArray(p.kit)&&p.kit.length)r.kit=l(p.kit,function(c){return {sku:idn(c.sku),qtd:Math.max(1,Math.round(n(c.qtd)))};});
-      if(p.pc&&typeof p.pc==='object'){var pc={},tem=0;Object.keys(p.pc).sort().forEach(function(k){if(n(p.pc[k])>0){pc[t(k)]=n(p.pc[k]);tem=1;}});if(tem)r.pc=pc;}return r;},
+      if(p.pc&&typeof p.pc==='object'){var pc={},tem=0;Object.keys(p.pc).sort().forEach(function(k){if(n(p.pc[k])>0){pc[t(k)]=n(p.pc[k]);tem=1;}});if(tem)r.pc=pc;}if(Array.isArray(p.vinc)){var vc=p.vinc.map(vincK).filter(Boolean);if(vc.length)r.vinc=vc;}return r;},
     venda:function(v){var r={id:idn(v.id),ts:n(v.ts),canal:t(v.canal),sku:t(v.sku),produto:t(v.produto),qtd:n(v.qtd),valor:n(v.valor),pedido:t(v.pedido),op:t(v.op)};if(v.custo!=null)r.custo=n(v.custo);return r;},
     devolucao:function(r){return {id:idn(r.id),ts:n(r.ts),pedido:t(r.pedido),codigo:t(r.codigo),canal:t(r.canal),sku:t(r.sku),produto:t(r.produto),motivo:t(r.motivo),condicao:idn(r.condicao),destino:idn(r.destino),obs:t(r.obs),valor:n(r.valor),status:r.status==='Em análise'?'Em análise':'Concluída',fotos:(Array.isArray(r.fotos)?r.fotos:[]).map(idn),op:t(r.op)};},
     mov:function(m){var r={id:idn(m.id),ts:n(m.ts),tipo:idn(m.tipo),sku:t(m.sku),qtd:n(m.qtd),ref:t(m.ref),op:t(m.op)};if(m.h)r.h=1;return r;},
@@ -2551,8 +2558,8 @@ function previewCSV(t){
     if(!(q>=1)||q!==Math.round(q)){prob.push([ln,'quantidade "'+qt+'" inválida no pedido '+id]);return;}
     if(env[id]){prob.push([ln,'pedido '+id+' já enviado em outro dia']);return;}
     if(have[id]){prob.push([ln,'pedido '+id+' já existe']);return;}
-    var p=(sku&&prodBySku(sku))||prodByName(nome),it={sku:p?p.sku:sku,nome:p?p.nome:nome,qtd:q},vols=novo[id]=novo[id]||[];
-    if(!p&&!semCad[nome]){semCad[nome]=1;warn.push([ln,'produto "'+nome+'" não está no cadastro: não baixa estoque nem entra na separação']);}
+    var p=prodCanal(sku,nome),it={sku:p?p.sku:sku,nome:p?p.nome:nome,qtd:q},vols=novo[id]=novo[id]||[];
+    if(!p&&!semCad[nome]){semCad[nome]=1;warn.push([ln,'produto "'+nome+'" não está no cadastro: não baixa estoque nem entra na separação. Depois de importar, vincule em Integrações, Produtos']);}
     var o=vols.filter(function(x){return x.codigo===code;})[0];
     if(o){
       var igual=o.itens.filter(function(x){return x.nome===it.nome&&x.sku===it.sku;})[0];
@@ -2931,7 +2938,7 @@ function impConverter(d){
     var stt=impNorm(cel(r,'status'));
     if(stt){for(var i=0;i<IMP_FORA.length;i++){if(IMP_FORA[i][0].test(stt)){fora[IMP_FORA[i][1]]=(fora[IMP_FORA[i][1]]||0)+1;return;}}}
     var envio=cel(r,'coleta');if(IMP_FULL.test(impNorm(envio))){full++;return;}
-    var sku=cel(r,'sku').toUpperCase(),p=sku?prodBySku(sku):null,prod=p?p.nome:(cel(r,'produto')||sku||'Sem descrição'),qs=cel(r,'qtd'),q=qs?num(qs):1,cod=cel(r,'codigo').toUpperCase().replace(/\s/g,'').replace(/\.0+$/,'');
+    var sku=cel(r,'sku').toUpperCase(),p=(sku&&prodBySku(sku))||prodVinc(sku,cel(r,'produto')),prod=p?p.nome:(cel(r,'produto')||sku||'Sem descrição'),qs=cel(r,'qtd'),q=qs?num(qs):1,cod=cel(r,'codigo').toUpperCase().replace(/\s/g,'').replace(/\.0+$/,'');
     if(!(q>=1)||q!==Math.round(q))q=qs; /* a prévia recusa a linha e mostra o valor */
     if(!cod)semCod++;
     var canal=impCanal(cel(r,'canal'),src)||detect(cod),key=cod||('#'+id),x=pac[key];
@@ -3557,7 +3564,7 @@ setInterval(function(){
 document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var k=t.getAttribute('data-cxauto');if(k){S.cxAuto=S.cxAuto||{};S.cxAuto[k]=t.checked;S.cxUlt=S.cxUlt||{};S.cxUlt[k]=t.checked?0:Date.now();save();toast(t.checked?'Vai buscar pedidos do '+CX[k].nome+' a cada 15 min enquanto o app estiver aberto.':'Busca automática desligada.');}});
 
 /* ---------- Central de integrações (js/integracoes.js) ---------- */
-var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxCarregar:cxCarregar,connInfo:connInfo});
+var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxCarregar:cxCarregar,connInfo:connInfo,itens:itens,itemProd:itemProd,ativos:ativos,resumoItens:resumoItens,prodBySku:prodBySku,vincK:vincK,mov:mov,precoDe:precoDe,save:save,toast:toast});
 IG.LISTA.forEach(function(c){if(c.g!=='log'&&!IMP_ORIG[c.id])IMP_ORIG[c.id]=c.canal?{nome:c.nome,canal:c.canal}:{nome:c.nome};});
 
 /* ---------- Gestão comercial (js/gestao.js) ---------- */
