@@ -8,7 +8,7 @@ select public.abrir_loja('Casa & Decoração','Ana');
 select ck(minha_conta()->>'codigo'='casa-decoracao' and (minha_conta()->>'vazia')::bool,'abre loja e codigo');
 do $$ begin perform public.abrir_loja('Outra','Ana'); raise exception 'x'; exception when others then perform ck(sqlerrm='ja_tem_loja','segunda loja barrada'); end $$;
 do $$ begin perform 1 from privado.sinc; raise exception 'x'; exception when insufficient_privilege then perform ck(true,'tabela fechada'); end $$;
-set t.uid='00000000-0000-0000-0000-00000000000b'; select public.criar_loja('Loja B'); select ck(minha_conta()->>'codigo'='loja-b','criar_loja antiga funciona');
+set t.uid='00000000-0000-0000-0000-00000000000b'; select public.abrir_loja('Loja B','Beto'); select ck(minha_conta()->>'codigo'='loja-b','segunda loja, outra pessoa');
 set t.uid='00000000-0000-0000-0000-00000000000c';
 do $$ begin perform public.abrir_loja('Minha','Galo'); raise exception 'x'; exception when others then perform ck(sqlerrm='sem_permissao','equipe nao abre loja'); end $$;
 reset role; insert into public.membros(loja_id,user_id,papel,nome,login) select l.id,u.id,p,n,n from public.lojas l, (values('00000000-0000-0000-0000-00000000000c'::uuid,'galpao','galo'),('00000000-0000-0000-0000-00000000000e','escritorio','edu')) u(id,p,n) where l.nome like 'Casa%';

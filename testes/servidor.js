@@ -1,7 +1,8 @@
 /* Imita o Supabase para os testes: login, RPC, equipe e fotos sobre um Postgres local com as migrações do projeto. */
 const http = require('http'), crypto = require('crypto'), { Pool } = require('pg');
 module.exports = async banco => {
-  const db = new Pool({ connectionString: banco, max: 6 }), users = {}, fotos = {}, sess = {};
+  const db = new Pool({ connectionString: banco, max: 6 }), users = {}, fotos = {}, sess = {}, convites = {};
+  const convida = u => { const h = crypto.randomBytes(12).toString('hex'); convites[h] = u; return `/#convite=${h}&t=${u.pw ? 'recovery' : 'invite'}`; };
   const jwt = u => ['{"alg":"HS256","typ":"JWT"}', JSON.stringify({ sub: u.id, email: u.email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })].map(x => Buffer.from(x).toString('base64url')).join('.') + '.x';
   const pub = u => ({ id: u.id, email: u.email, aud: 'authenticated', role: 'authenticated', user_metadata: u.meta || {}, app_metadata: {}, identities: [{}], created_at: '2026-01-01' });
   const sessao = u => { const r = crypto.randomUUID(); sess[r] = u; return { access_token: jwt(u), refresh_token: r, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
@@ -27,18 +28,28 @@ module.exports = async banco => {
       }
       if (u.pathname === '/auth/v1/logout') return fim(undefined, 204);
       if (u.pathname === '/auth/v1/recover') return fim({});
+      if (u.pathname === '/auth/v1/verify') { const x = convites[corpo.token_hash]; delete convites[corpo.token_hash]; return x ? fim(sessao(x)) : fim({ code: 'otp_expired', message: 'Token has expired or is invalid' }, 403); }
       if (!eu) return fim({ message: 'sem_login' }, 401);
       if (u.pathname === '/auth/v1/user') { if (q.method === 'PUT' && corpo.password) eu.pw = corpo.password; return fim(pub(eu)); }
       const rpc = u.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
-      if (rpc) { const k = Object.keys(corpo); return fim(await como(uid, `select to_jsonb(public.${rpc[1]}(${k.map((n, i) => `${n} => $${i + 1}`).join(',')})) v`, k.map(n => typeof corpo[n] === 'object' ? JSON.stringify(corpo[n]) : corpo[n]))); }
+      if (rpc) { const k = Object.keys(corpo); return fim(await como(uid, `select to_jsonb(public.${rpc[1]}(${k.map((n, i) => `${n} => $${i + 1}`).join(',')})) v`, k.map(n => corpo[n] && typeof corpo[n] === 'object' && n !== 'p_acessos' ? JSON.stringify(corpo[n]) : corpo[n]))); }
       if (u.pathname.startsWith('/rest/v1/')) return fim([]);
       if (u.pathname === '/functions/v1/equipe') {
         const c = await como(uid, 'select public.minha_conta() v'); if (!c || c.perfil !== 'admin') return fim({ erro: 'Só o administrador pode mudar a equipe.' }, 403);
-        if (corpo.acao === 'criar') { const x = await novo(`${corpo.login}.${c.codigo}@equipe.skannio.invalid`, corpo.senha); await db.query('insert into public.membros(loja_id,user_id,nome,login,papel) values($1,$2,$3,$4,$5)', [c.loja, x.id, corpo.nome, corpo.login, corpo.perfil]); }
+        if (corpo.acao === 'criar') { const x = await novo(`${corpo.login}.${c.codigo}@equipe.skannio.invalid`, corpo.senha); 
+          try { await db.query('insert into public.membros(loja_id,user_id,nome,login,papel,acessos) values($1,$2,$3,$4,$5,$6)', [c.loja, x.id, corpo.nome, corpo.login, corpo.perfil, corpo.acessos || null]); }
+          catch (e) { delete users[x.email]; await db.query('delete from auth.users where id=$1', [x.id]); return fim({ erro: /limite_usuarios/.test(e.message) ? 'Seu plano não permite mais pessoas.' : e.message }, 400); }
+        }
         const alvo = Object.values(users).find(x => x.id === corpo.id);
         if (corpo.acao === 'senha') alvo.pw = corpo.senha;
         if (corpo.acao === 'remover') { await db.query('delete from auth.users where id=$1', [corpo.id]); delete users[alvo.email]; }
         return fim({ ok: true });
+      }
+      if (u.pathname === '/functions/v1/plataforma') {
+        if (!await como(uid, 'select to_jsonb(public.sou_dono()) v')) return fim({ erro: 'Só o administrador geral usa este painel.' }, 403);
+        if (corpo.acao === 'criar') { const x = users[corpo.email] || await novo(corpo.email); const loja = await como(uid, 'select to_jsonb(public.adm_cria_cliente($1,$2,$3,$4,$5,$6)) v', [x.id, corpo.loja, corpo.nome, corpo.plano, corpo.situacao, corpo.ate]); return fim({ ok: true, loja, link: convida(x) }); }
+        if (corpo.acao === 'link') return fim({ ok: true, link: convida(users[await como(uid, 'select to_jsonb(public.adm_link($1)) v', [corpo.loja])]) });
+        if (corpo.acao === 'apagar') { const l = await como(uid, 'select to_jsonb(public.adm_apaga_cliente($1,$2)) v', [corpo.loja, corpo.confirma]); for (const id of l) { await db.query('delete from auth.users where id=$1', [id]); for (const e in users) if (users[e].id === id) delete users[e]; } return fim({ ok: true, falhas: 0 }); }
       }
       const f = u.pathname.match(/^\/storage\/v1\/object\/(?:authenticated\/)?fotos\/(.+)$/);
       if (f && q.method === 'POST') { fotos[f[1]] = cru; return fim({ Key: f[1] }); }
@@ -46,5 +57,5 @@ module.exports = async banco => {
       fim({ message: 'não achei' }, 404);
     } catch (e) { fim({ message: e.message }, 400); }
   }).listen(0);
-  return { url: `http://localhost:${srv.address().port}`, db, fotos, fecha: async () => { srv.closeAllConnections(); srv.close(); await db.end(); } };
+  return { url: `http://localhost:${srv.address().port}`, db, fotos, novo, fecha: async () => { srv.closeAllConnections(); srv.close(); await db.end(); } };
 };
