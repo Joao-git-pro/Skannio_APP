@@ -823,10 +823,11 @@ function saldos(){
 }
 /* Junta o que veio do servidor com o que ainda não foi enviado daqui. */
 function aplica(r,env){
-  var muda={},tira=[],novas=[],dias=[],del={};
+  var muda={},tira=[],novas=[],dias=[],del={},foi={};
   S.del.forEach(function(x){del[x.t+'|'+x.i]=1;});
   env.forEach(function(m){
-    if(m.op==='apaga'){S.del=S.del.filter(function(x){return !(x.t===m.t&&x.i===m.i);});return;}
+    if(m.op==='novo')foi[m.t+'|'+m.i]=1;
+    if(m.op==='apaga'){delete SH[m.t+'|'+m.i];tira.push(m.t+'|'+m.i);S.del=S.del.filter(function(x){return !(x.t===m.t&&x.i===m.i);});return;}
     if(m.o){m.o._s=1;if(m.t==='venda')delete ARQ.vendas[m.i];if(m.t==='dia')delete ARQ.hist[m.i];return;}
     var c=m.c||m.d;delete c.si;SH[m.t+'|'+m.i]=muda[m.t+'|'+m.i]=JSON.stringify(c);
   });
@@ -840,6 +841,8 @@ function aplica(r,env){
     if(!cfg)return;
     var ls=S[cfg[0]],pos=-1;for(var i=0;i<ls.length;i++)if(String(ls[i][cfg[1]])===g.i){pos=i;break;}
     if(g.x){
+      /* Recriado aqui depois de apagado e ainda não enviado: fica. */
+      if(pos>=0&&!SH[key]&&!FIXO[g.t]&&!foi[key])return;
       if(pos>=0)ls.splice(pos,1);if(SH[key]){delete SH[key];delete muda[key];tira.push(key);}
       if(g.t==='venda')arqDel('vendas',g.i);if(g.t==='dia')arqDel('hist',Number(g.i));return;
     }
@@ -862,7 +865,7 @@ function aplica(r,env){
   /* O histórico vai direto para o arquivo grande, para não ocupar o armazenamento comum. */
   return Promise.all([arqPut('vendas',novas).then(function(){novas.forEach(function(v){ARQ.vendas[v.id]=1;});}),arqPut('hist',dias).then(function(){dias.forEach(function(h){ARQ.hist[h.id]=1;});})]).catch(function(){}).then(function(){
     nvQuieto=true;try{save();}finally{nvQuieto=false;}
-    return shPut(muda,tira);
+    return shPut(muda,tira.filter(function(k){return !(k in muda);}));
   });
 }
 var nvQuieto=false;
@@ -1885,11 +1888,12 @@ function ok_(x){if(x.error)throw x.error;return x.data;}
 /* Depois do login: abre a loja da pessoa, ou cria a primeira. */
 function nvAbre(user,cria){
   return sb.rpc('minha_conta').then(ok_).then(function(c){
-    if(c)return nvEntra(c);
+    /* Loja ainda sem nada: leva os dados reais que já estão neste aparelho. */
+    if(c)return c.vazia&&c.perfil==='admin'?dadosLocais().then(function(d){return nvEntra(c,d);}):nvEntra(c);
     var m=(user&&user.user_metadata)||{};
     if(!cria){ui.meta0=m;ui.lg='loja';showLogin();return;}
     return (cria.leva?dadosLocais():Promise.resolve(null)).then(function(d){
-      return sb.rpc('criar_loja',{p_loja:cria.loja,p_nome:cria.nome}).then(ok_).then(function(){return sb.rpc('minha_conta');}).then(ok_).then(function(c2){return nvEntra(c2,d);});
+      return sb.rpc('abrir_loja',{p_loja:cria.loja,p_nome:cria.nome}).then(ok_).then(function(){return sb.rpc('minha_conta');}).then(ok_).then(function(c2){return nvEntra(c2,d);});
     });
   });
 }
