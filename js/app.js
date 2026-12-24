@@ -900,14 +900,14 @@ function aplica(r,env){
     return shPut(muda,tira.filter(function(k){return !(k in muda);}));
   });
 }
-var nvQuieto=false;
+var nvQuieto=false,nvPronto=false; /* nvPronto: a primeira conversa com o servidor terminou */
 function nvAgenda(ms){if(!NV||nvQuieto)return;nvPinta();clearTimeout(nvT);nvT=setTimeout(sincroniza,ms||300);}
 function nvPinta(){
   var el=$('#net');if(!el)return;
   if(!NV){net();return;}
   var on=navigator.onLine!==false&&!nvErro,n=pendentes();
   el.className='pill'+(on?'':' off');
-  el.lastChild.textContent=(on?(n?'Enviando '+n:'Sincronizado'):(navigator.onLine===false?'Sem internet':nvErro))+(!on&&n?', '+n+' para enviar':'');
+  el.lastChild.textContent=(on?(n?'Enviando '+n:nvPronto?'Sincronizado':'Carregando a loja'):(navigator.onLine===false?'Sem internet':nvErro))+(!on&&n?', '+n+' para enviar':'');
 }
 function nvMostra(){
   renderTV();if(!me)return;
@@ -936,7 +936,7 @@ function sincroniza(){
       return Promise.resolve(aplica(r,l)).then(function(){if(NV===dono&&(l.length<ms.length||r.mais)&&++voltas<400)return volta();});
     });
   }
-  return volta().then(function(){return NV===dono?enviaFotos():null;}).then(function(){nvErro='';nvFalhas=0;},function(e){
+  return volta().then(function(){return NV===dono?enviaFotos():null;}).then(function(){nvErro='';nvFalhas=0;if(NV===dono)nvPronto=true;},function(e){
     if(NV!==dono)return;
     if(e&&/sem_loja|sem_login/.test(e.message||'')){nvSai('Seu acesso a esta loja foi removido.');return;}
     nvErro=/fetch|network|load failed/i.test((e&&e.message)||'')||!e?'Sem conexão':'Não sincronizou';nvFalhas++;if(window.console)console.warn('Skannio sync',e&&e.message);
@@ -956,6 +956,7 @@ function enviaFotos(){
   });
 }
 function nvLiga(){
+  nvPronto=false;
   /* Só uma aba conversa com o servidor; as outras recebem as mudanças por ela. */
   var dono=NV;
   function comeca(){if(NV!==dono)return Promise.resolve();return shLoad().then(function(){if(NV!==dono)return;nvLider=true;nvAgenda(1);nvEscuta();return new Promise(function(ok){nvSolta=ok;});}).catch(function(){nvErro='Não sincronizou';nvPinta();});}
