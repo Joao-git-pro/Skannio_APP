@@ -57,6 +57,7 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
     await passo('vínculo de produto chega e sai no outro aparelho', async () => {
       const vinc = async () => (await est(b)).products.find(x => x.sku === 'V1').vinc;
       await importa(a, 'pedido;canal;codigo;sku;produto;quantidade\nVC1;Magalu;ZZ000009;AN-9;Vaso do canal;1'); await vai(a, 'int', 'v'); await a.fill('.vcl input', 'V1 · Vaso'); await a.click('[data-act=ig-vc]'); await sinc(a, b); assert.deepEqual(await vinc(), ['AN-9']); assert.equal((await est(b)).orders.find(o => o.id === 'VC1').itens[0].sku, 'V1');
+      await vai(a, 'int', 'c'); await a.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'ig'; b.dataset.id = 'sp'; document.body.append(b); b.click(); b.remove(); }); await a.selectOption('[data-igr=canc]', ''); await sinc(a, b); assert.deepEqual((await est(b)).regras, { sp: { nc: true } });
       await vai(b, 'int', 'v'); await b.click('[data-act=ig-vx]'); await sinc(b, a); assert.equal((await est(a)).products.find(x => x.sku === 'V1').vinc, undefined);
       await vai(a, 'pedidos', 'l'); await a.evaluate(() => { for (const x of ['ped-canc', 'ped-canc-do']) { const e = document.createElement('button'); e.dataset.act = x; e.dataset.id = 'VC1'; document.body.append(e); e.click(); e.remove(); } }); await a.click('#painel [data-act=painel-x]'); await sinc(a, b);
     });
