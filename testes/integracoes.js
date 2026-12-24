@@ -40,5 +40,23 @@ const vendas = (p, id) => p.evaluate(async id => { for (const { name } of await 
     await importa('pedido;canal;codigo;sku;produto;quantidade\nZ4;Magalu;ZZ000004;an-9;Outro nome;1'); await p.waitForTimeout(500); assert.equal((await est()).orders.find(o => o.id === 'Z4').itens[0].sku, sku);
     await clica('nav', { v: 'int' }); await clica('sub', { view: 'int', id: 'v' }); await foto(p, 'vinculados'); await p.click('[data-act=ig-vx]'); await p.waitForTimeout(500); s = await est(); assert.equal(s.products.find(x => x.sku === sku).vinc, undefined); assert.equal(s.orders.find(o => o.id === 'Z4').itens[0].sku, sku);
   });
+  await caso('regras do canal: cancelado cai aqui, situação escolhida entra e planilha de estoque desconta a reserva', { width: 390, height: 844 }, async p => {
+    const est = () => p.evaluate(() => JSON.parse(localStorage.getItem('expedicao.web.v1'))), clica = (a, d = {}) => p.evaluate(([a, d]) => { const b = document.createElement('button'); b.dataset.act = a; Object.assign(b.dataset, d); document.body.append(b); b.click(); b.remove(); }, [a, d]);
+    const confere = async l => { await clica('go-import', { id: 'mg' }); await p.fill('#csv', 'Número do pedido;Código de rastreio;Produto;SKU;Quantidade;Status\n' + l); await p.click('[data-act=imp-do]'); await p.click('[data-act=impm-ok]'); }, abre = async () => { await vai(p); await clica('ig', { id: 'mg' }); };
+    const ped = async id => (await est()).orders.find(o => o.id === id), p0 = (await est()).products.find(x => !x.kit && x.saldo > 20), sku = p0.sku, saldo = async () => (await est()).products.find(x => x.sku === sku).saldo;
+    await confere(`M1;RR000001;x;${sku};2;Aprovado\nM2;RR000002;x;${sku};1;Aprovado\nM3;RR000003;x;${sku};1;Aguardando pagamento\nM4;RR000004;x;${sku};1;Aprovado\nM4;RR000004;y;OUTRO;1;Aprovado`);
+    assert.match(await p.textContent('#view'), /1 sem pagamento/); await p.click('[data-act=imp-ok]'); assert.equal(await ped('M3'), undefined);
+    for (const v of ['1', '2']) { await clica('nav', { v: 'bip' }); await clica('stage', { v }); await p.fill('#scanIn', 'RR000001'); await p.press('#scanIn', 'Enter'); await p.waitForTimeout(250); }
+    assert.equal(await saldo(), p0.saldo - 2);
+    /* Desligada, a regra deixa o pedido como está. Ligada, cancela e devolve o estoque do que já tinha sido conferido. */
+    const canc = `M1;RR000001;x;${sku};2;Cancelado\nM2;RR000002;x;${sku};1;Cancelado pelo comprador\nM4;RR000004;x;${sku};1;Aprovado\nM4;RR000004;y;OUTRO;1;Cancelado`;
+    await abre(); await foto(p, 'regras'); await p.selectOption('[data-igr=canc]', ''); await confere(canc); assert.ok(await p.isDisabled('[data-act=imp-ok]')); await clica('imp-cancel');
+    await abre(); await p.selectOption('[data-igr=canc]', '1'); assert.deepEqual((await est()).regras, {}); await confere(canc); assert.match(await p.textContent('#view'), /pedido M1: já conferido, separe o pacote/); assert.match(await p.textContent('#view'), /M4: só uma parte foi cancelada/); await foto(p, 'cancelar');
+    assert.equal(await p.textContent('[data-act=imp-ok]'), 'Cancelar 2 pedidos'); await p.click('[data-act=imp-ok]'); await p.waitForTimeout(500);
+    assert.ok((await ped('M1')).canc && (await ped('M2')).canc && !(await ped('M4')).canc); assert.equal(await saldo(), p0.saldo); assert.deepEqual(await vendas(p, 'M1'), []);
+    await abre(); await p.selectOption('[data-igr="ent:sem pagamento"]', '1'); await confere(`M3;RR000003;x;${sku};1;Aguardando pagamento`); await p.click('[data-act=imp-ok]'); assert.ok(await ped('M3'));
+    await abre(); const baixa = async () => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=ig-est]')]); const l = fs.readFileSync(await d.path(), 'utf8').replace(/^\ufeff/, '').split('\r\n').map(x => x.split(';')); assert.deepEqual(l[0], ['sku', 'produto', 'ean', 'estoque', 'preco']); return +l.find(x => x[0] === sku)[3]; };
+    const antes = await baixa(); await p.fill('[data-igr=res]', '3'); await p.press('[data-igr=res]', 'Tab'); assert.equal(await baixa(), antes - 3); assert.ok(antes <= p0.saldo - 2);
+  });
   await browser.close(); srv.close(); console.log(ruim ? ruim + ' falha(s)' : 'Tudo certo'); process.exit(ruim ? 1 : 0);
 })();
