@@ -1,0 +1,196 @@
+/* Testes do Skannio no navegador. Rode com: npm test */
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const HTML = path.join(__dirname, '..', 'index.html');
+const KEY = 'expedicao.web.v1';
+let base, browser;
+const casos = [];
+const caso = (nome, f, opts) => casos.push([nome, f, opts]);
+
+async function abre(opts = {}) {
+  const ctx = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', ...opts });
+  const p = await ctx.newPage();
+  p.erros = [];
+  p.on('pageerror', e => { if (e.name !== 'SaveError') p.erros.push(e.message); });
+  await p.goto(base);
+  await p.fill('#s_nome', 'Ana Teste'); await p.fill('#s_login', 'ana');
+  await p.fill('#s_pw', 'segredo1'); await p.fill('#s_pw2', 'segredo1');
+  await p.click('#l_btn'); await p.waitForSelector('#shell:not([hidden])');
+  return p;
+}
+const estado = p => p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
+const arquivo = (p, store) => p.evaluate(s => new Promise((ok, no) => {
+  const r = indexedDB.open('bipou-fotos');
+  r.onerror = no; r.onsuccess = () => { const q = r.result.transaction(s).objectStore(s).getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; };
+}), store);
+/* Navega por data-act sem depender do menu visível (computador ou celular). */
+const vai = (p, v, sub) => p.evaluate(([v, sub]) => {
+  const b = document.createElement('button'); b.dataset.act = 'nav'; b.dataset.v = v; document.body.append(b); b.click(); b.remove();
+  if (sub) document.querySelector(`[data-act=sub][data-id="${sub}"]`).click();
+}, [v, sub]);
+const importa = async (p, csv) => { await vai(p, 'pedidos', 'imp'); await p.fill('#csv', csv); await p.click('[data-act=imp-do]'); };
+const confirma = p => p.click('[data-act=imp-ok]');
+const bipa = async (p, sel, c) => { await p.fill(sel, c); await p.press(sel, 'Enter'); };
+const etapa = async (p, n) => { await vai(p, 'bip'); await p.click(`[data-act=stage][data-v="${n}"]`); };
+const saldo = (s, sku) => s.products.find(x => x.sku === sku).saldo;
+
+caso('pedido com vários produtos fica inteiro', async p => {
+  await importa(p, 'pedido;canal;produto;codigo;coleta;sku;quantidade\nX1;Shopee;Vaso;BR111111111111;;DC-001;2\nX1;Shopee;Manta;BR111111111111;;DC-003;1');
+  await confirma(p);
+  const o = (await estado(p)).orders.filter(o => o.id === 'X1');
+  assert.equal(o.length, 1); assert.deepEqual(o[0].itens.map(i => [i.sku, i.qtd]), [['DC-001', 2], ['DC-003', 1]]);
+});
+caso('planilha com aspas, colunas trocadas e volumes', async p => {
+  await importa(p, 'Rastreio,Pedido,Descrição\nBR222222222222,X2,"Kit, 2 vasos"\nBR333333333333,X2,Tapete');
+  await confirma(p);
+  const o = (await estado(p)).orders.filter(o => /^X2/.test(o.id));
+  assert.deepEqual(o.map(x => [x.id, x.codigo, x.produto]), [['X2', 'BR222222222222', 'Kit, 2 vasos'], ['X2/2', 'BR333333333333', 'Tapete']]);
+});
+caso('arquivo do Excel em windows-1252', async p => {
+  await vai(p, 'pedidos', 'imp');
+  await p.setInputFiles('#csvFile', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('pedido;produto;codigo\nX3;Cer\u00e2mica;BR444444444444', 'latin1') });
+  await p.waitForSelector('[data-act=imp-ok]');
+  assert.match(await p.textContent('#view'), /Cerâmica/);
+});
+caso('preço brasileiro', async p => {
+  for (const [i, [txt, v]] of [['1.234,56', 1234.56], ['89,90', 89.9], ['89.90', 89.9], ['1.500', 1500], ['R$ 1.000,00', 1000], ['1,234.56', 1234.56]].entries()) {
+    await vai(p, 'est', 'n');
+    await p.fill('[data-m="np.nome"]', 'Item ' + i); await p.fill('[data-m="np.sku"]', 'T-' + i); await p.fill('[data-m="np.ean"]', '99900000000' + i); await p.fill('[data-m="np.preco"]', txt);
+    await p.click('[data-form=newprod] [type=submit]');
+    assert.equal((await estado(p)).products.find(x => x.sku === 'T-' + i).preco, v, txt);
+  }
+  await vai(p, 'est', 'n');
+  await p.fill('[data-m="np.nome"]', 'Ruim'); await p.fill('[data-m="np.sku"]', 'T-9'); await p.fill('[data-m="np.ean"]', '999000000009'); await p.fill('[data-m="np.preco"]', '12abc');
+  await p.click('[data-form=newprod] [type=submit]');
+  assert.ok(!(await estado(p)).products.some(x => x.sku === 'T-9'));
+});
+caso('conferir baixa o estoque e desfazer devolve', async p => {
+  await importa(p, 'pedido;canal;produto;codigo;coleta;sku;quantidade\nX1;Shopee;Vaso;BR111111111111;;DC-001;2'); await confirma(p);
+  const a = await estado(p), s0 = saldo(a, 'DC-001');
+  await etapa(p, 1); await bipa(p, '#scanIn', 'BR111111111111');
+  assert.equal(saldo(await estado(p), 'DC-001'), s0);
+  await etapa(p, 2); await bipa(p, '#scanIn', 'BR111111111111');
+  let s = await estado(p); assert.equal(saldo(s, 'DC-001'), s0 - 2);
+  await p.waitForTimeout(700);
+  assert.equal((await arquivo(p, 'vendas')).filter(v => v.pedido === 'X1').length, 1);
+  await p.click('[data-act=undo]');
+  s = await estado(p); assert.equal(saldo(s, 'DC-001'), s0); assert.equal(s.orders.find(o => o.id === 'X1').etapa, 1);
+  await p.waitForTimeout(700);
+  assert.equal((await arquivo(p, 'vendas')).filter(v => v.pedido === 'X1').length, 0);
+});
+caso('QR Code com dados em volta do rastreio', async p => {
+  await importa(p, 'pedido;produto;codigo\nX1;Vaso;41234567890'); await confirma(p);
+  await etapa(p, 1); await bipa(p, '#scanIn', '{"id":"41234567890","t":"lm"}');
+  assert.equal((await estado(p)).orders.find(o => o.id === 'X1').etapa, 1);
+  await bipa(p, '#scanIn', '49999999999'); assert.match(await p.textContent('#res'), /Não encontrado/);
+});
+caso('venda de balcão sem saldo é barrada', async p => {
+  await vai(p, 'vendas', 'b');
+  await p.click('[data-act=sound]'); const z = (await estado(p)).products.find(x => x.saldo === 0);
+  await bipa(p, '#vndIn', z.ean); await p.click('[data-act=cart-do]');
+  assert.equal(saldo(await estado(p), z.sku), 0); assert.match(await p.textContent('#res2'), /Sem saldo/);
+  await p.click('[data-act=cart-force]'); assert.equal(saldo(await estado(p), z.sku), -1);
+});
+caso('devolução repetida é barrada', async p => {
+  await p.click('[data-act=sound]'); const s = await estado(p), o = s.orders[13], sku = s.products.find(x => x.nome === o.produto).sku, n = s.returns.length;
+  for (let i = 0; i < 2; i++) { await vai(p, 'dev'); await bipa(p, '#devIn', o.codigo); await p.click('[data-form=devreg] [type=submit]'); }
+  const d = await estado(p); assert.equal(d.returns.length, n + 1); assert.equal(saldo(d, sku), saldo(s, sku) + 1);
+});
+caso('armazenamento cheio avisa e desfaz', async p => {
+  await p.click('[data-act=sound]');
+  await p.evaluate(() => { let n = 1 << 20, i = 0; while (n > 8) { try { localStorage.setItem('lixo' + i++, 'x'.repeat(n)); } catch (e) { n >>= 1; } } });
+  const n = (await estado(p)).orders.length;
+  await importa(p, Array.from({ length: 300 }, (_, i) => `Q${i};Mercado Livre;Quadro;${49000000000 + i};ML Coleta`).join('\n')); await confirma(p);
+  assert.equal((await estado(p)).orders.length, n);
+  assert.doesNotMatch(await p.textContent('#toast'), /importados/);
+  assert.match(await p.textContent('#view'), /não está salvando/i);
+});
+caso('18 mil pedidos de dias fechados cabem e continuam na busca', async p => {
+  await p.click('[data-act=sound]');
+  await p.waitForTimeout(700);
+  await p.evaluate(k => { const s = JSON.parse(localStorage[k]); s.history = Array.from({ length: 60 }, (_, d) => ({ id: 1700000000000 + d, date: '2026-10-01', closedAt: 1700000000000 + d, pendentes: 0, orders: Array.from({ length: 300 }, (_, i) => ({ id: `H${d}-${i}`, canal: 'Shopee', produto: 'Quadro', codigo: 'BR' + (1e11 + d * 1e4 + i), coleta: 'Shopee Xpress', etapa: 2, t1: 1, t2: 1 })) })); localStorage[k] = JSON.stringify(s); }, KEY);
+  await p.reload(); await p.waitForSelector('#shell:not([hidden])'); await p.waitForTimeout(1500);
+  assert.equal((await estado(p)).history.length, 0); assert.equal((await arquivo(p, 'hist')).length, 60);
+  await p.reload(); await p.waitForSelector('#shell:not([hidden])'); await p.waitForTimeout(800);
+  await vai(p, 'hist'); await p.fill('#hq', 'H59-299'); assert.match(await p.textContent('#view'), /1 resultado/);
+  await importa(p, 'H59-299;Shopee;Quadro;BR999999999999;'); assert.match(await p.textContent('#view'), /já enviado/);
+});
+
+caso('cancelar pedido barra o pacote e reativar libera', async p => {
+  await importa(p, 'X1;Shopee;Vaso;BR111111111111;'); await confirma(p);
+  await p.fill('#q', 'X1'); await p.click('[data-act=ped][data-id=X1]'); await p.click('[data-act=ped-canc]'); await p.click('[data-act=ped-canc-do]'); await p.click('[data-act=painel-x]');
+  await etapa(p, 1); await bipa(p, '#scanIn', 'BR111111111111'); assert.match(await p.textContent('#res'), /Cancelado/);
+  assert.equal((await estado(p)).orders.find(o => o.id === 'X1').etapa, 0);
+});
+caso('conferência item a item', async p => {
+  await importa(p, 'pedido;produto;codigo;sku;quantidade\nX1;Vaso;BR111111111111;DC-001;2'); await confirma(p);
+  const s = await estado(p), ean = k => s.products.find(x => x.sku === k).ean, et = async () => (await estado(p)).orders.find(o => o.id === 'X1').etapa;
+  await etapa(p, 1); await p.check('[data-act=confitens]'); await bipa(p, '#scanIn', 'BR111111111111');
+  await etapa(p, 2); await bipa(p, '#scanIn', 'BR111111111111'); assert.equal(await et(), 1);
+  await bipa(p, '#scanIn', ean('DC-002')); assert.match(await p.textContent('#res'), /Produto errado/);
+  await bipa(p, '#scanIn', ean('DC-001')); assert.equal(await et(), 1);
+  await bipa(p, '#scanIn', ean('DC-001')); assert.equal(await et(), 2); assert.match(await p.textContent('#res'), /Conferido/);
+});
+caso('contagem e edição de produto', async p => {
+  await p.click('[data-act=sound]');
+  await vai(p, 'est', 's'); await p.click('[data-act=prod][data-id=DC-001]'); await p.fill('#pc_q', '33'); await p.click('[data-form=conta-est] [type=submit]');
+  assert.equal(saldo(await estado(p), 'DC-001'), 33);
+  await p.click('[data-act=prod][data-id=DC-001]'); await p.fill('#pe_preco', '1.099,90'); await p.click('[data-form=edit-prod] [type=submit]');
+  const x = (await estado(p)).products.find(x => x.sku === 'DC-001'); assert.equal(x.preco, 1099.9); assert.ok(x.custo > 0 && x.custo < 90);
+});
+caso('assinatura, fechamento e cópia de segurança', async p => {
+  await vai(p, 'fechar', 'rom'); await p.click('[data-act=as]'); await p.fill('#as_n', 'Carlos');
+  const c = await p.locator('#as_c').boundingBox(); await p.mouse.move(c.x + 20, c.y + 40); await p.mouse.down(); for (let i = 0; i < 8; i++) await p.mouse.move(c.x + 30 + i * 20, c.y + 40 + (i % 2) * 30); await p.mouse.up();
+  await p.click('[data-form=assina] [type=submit]'); assert.match(await p.textContent('#view'), /Carlos/);
+  await vai(p, 'fechar', 'r'); await p.click('[data-act=close-ask]'); await p.click('[data-act=close-do]'); await p.waitForTimeout(700);
+  await vai(p, 'int', 'd'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=bk-down]')]); const arq = await d.path();
+  const antes = (await estado(p)).orders.length;
+  await p.click('[data-act=empty-ask]'); await p.click('[data-act=empty-do]'); assert.equal((await estado(p)).orders.length, 0);
+  await vai(p, 'int', 'd'); await p.setInputFiles('#bkFile', arq); await p.click('[data-act=bk-ok]'); await p.waitForTimeout(700);
+  assert.equal((await estado(p)).orders.length, antes); assert.ok((await arquivo(p, 'vendas')).length > 50);
+  await p.reload(); await p.waitForTimeout(700); await vai(p, 'hist'); await p.click('[data-act=hist-view]'); assert.match(await p.textContent('#view'), /Carlos/);
+});
+caso('cópia adulterada não injeta código', async p => {
+  await vai(p, 'int', 'd'); const x = '"><img src=x onerror="window.furou=1">';
+  await p.setInputFiles('#bkFile', { name: 'm.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'skannio', dados: { orders: [{ id: x, canal: x, produto: x, codigo: x, coleta: x, etapa: x }], products: [{ sku: x, nome: x, ean: x, saldo: x, minimo: x }], sales: [{ id: x, canal: x, ts: Date.now(), qtd: x, valor: 1 }], returns: [{ id: x, motivo: x, status: x, condicao: x, destino: x, fotos: [x] }], history: [{ id: 5, date: x, closedAt: 1, orders: [], ass: { [x]: { nome: x, img: x } } }], cortes: { [x]: x }, interest: { [x]: 1 }, messages: [x] } })) });
+  await p.click('[data-act=bk-ok]'); await p.waitForTimeout(300);
+  for (const [v, s] of [['hoje'], ['bip'], ['gaiolas'], ['pedidos', 'l'], ['etq'], ['fechar', 'rom'], ['hist'], ['dev', 'f'], ['dev', 'a'], ['est', 's'], ['vendas', 'r'], ['vendas', 'l']]) await vai(p, v, s);
+  await p.waitForTimeout(200); assert.equal(await p.evaluate(() => window.furou), undefined);
+});
+for (const [nome, viewport] of [['celular', { width: 390, height: 844 }], ['computador', { width: 1366, height: 768 }]]) caso('nenhuma tela estoura a largura no ' + nome, async p => {
+  for (const [v, ss] of Object.entries({ hoje: [], bip: [], gaiolas: ['g', 'r'], pedidos: ['l', 'imp'], etq: ['of', 'in', 'fo'], fechar: ['r', 'rom'], hist: [], dev: ['r', 'f', 'a'], est: ['e', 's', 'm', 'n'], vendas: ['r', 'b', 'l'], int: ['c', 'p', 'd'], users: ['e', 'n'], conta: [] })) for (const s of ss.length ? ss : [undefined]) {
+    await vai(p, v, s); const w = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(w <= viewport.width, `${v}:${s} ${w}px`);
+  }
+}, { viewport });
+caso('painel de TV cabe na tela', async p => {
+  await vai(p, 'gaiolas', 'g'); for (const i of await p.$$('[data-corte]')) await i.fill('23:59');
+  for (const n of [5, 8]) { 
+    if (n === 8) { await importa(p, ['A', 'B', 'C'].map((g, i) => `Z${i};Outro;Item;ZZ00000000${i};Transportadora ${g}`).join('\n')); await confirma(p); }
+    await p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'tv'; document.body.append(b); b.click(); b.remove(); });
+    const f = await p.evaluate(() => { const g = document.querySelector('.tv-grid').getBoundingClientRect(), m = document.querySelector('#tvMsg').getBoundingClientRect(); const t = Math.max(...[...document.querySelectorAll('.tv-tile')].map(x => x.getBoundingClientRect().bottom)); return [t, m.top, m.bottom, innerHeight]; });
+    assert.ok(f[0] <= f[1] && f[2] <= f[3] + 1, n + ' gaiolas: ' + f); await p.keyboard.press('Escape');
+  }
+}, { viewport: { width: 1280, height: 720 } });
+caso('perfis só abrem o que podem', async p => {
+  await vai(p, 'users', 'n'); await p.fill('#nu_nome', 'Galo'); await p.fill('#nu_login', 'galo'); await p.fill('#nu_pw', 'segredo1'); await p.selectOption('#nu_perfil', 'galpao'); await p.click('[data-form=newuser] [type=submit]'); await p.waitForSelector('text=galo');
+  await p.click('[data-act=logout]'); await p.fill('#l_user', 'galo'); await p.fill('#l_pw', 'segredo1'); await p.click('#l_btn'); await p.waitForSelector('#shell:not([hidden])');
+  assert.match(await p.textContent('#view h1'), /Bipagem/); await vai(p, 'vendas'); assert.match(await p.textContent('#view h1'), /Bipagem/);
+});
+
+(async () => {
+  const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(HTML)); }).listen(0);
+  base = `http://localhost:${srv.address().port}/`;
+  browser = await chromium.launch();
+  let ruins = 0; const fila = casos.filter(([nome]) => !process.argv[2] || nome.includes(process.argv[2]));
+  const roda = async () => {
+    for (let c; (c = fila.shift());) {
+      const [nome, f, opts] = c; let p;
+      try { p = await abre(opts); p.setDefaultTimeout(10000); await f(p); assert.deepEqual(p.erros, []); console.log('ok   ', nome); }
+      catch (e) { ruins++; console.log('FALHA', nome, '\n     ', String(e.message).split('\n').slice(0, 6).join('\n      ')); }
+      if (p) await p.context().close();
+    }
+  };
+  await Promise.all([roda(), roda(), roda()]);
+  await browser.close(); srv.close();
+  console.log(ruins ? `${ruins} falha(s)` : 'Tudo certo'); process.exit(ruins ? 1 : 0);
+})();
