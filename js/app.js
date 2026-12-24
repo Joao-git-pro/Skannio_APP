@@ -403,7 +403,27 @@ function astro(expr,mode,box){
    +'<rect x="72" y="46" width="96" height="68" rx="32" fill="'+I+'"/>'
    +'<path d="M84 62L110 56L94 80L84 84Z" fill="#fff" opacity=".16"/>'
    +eyes+mouth;
-  if(!full)return '<svg class="astro" viewBox="44 2 152 142" role="img" aria-label="Mascote astronauta" xmlns="http://www.w3.org/2000/svg">'+helmet+'</svg>';
+  if(mode==='head')return '<svg class="astro" viewBox="44 2 152 142" role="img" aria-label="Mascote astronauta" xmlns="http://www.w3.org/2000/svg">'+helmet+'</svg>';
+  if(mode==='voa'){
+    /* Em voo: pernas soltas para trás, um braço recolhido e o leitor à frente. O bico do leitor fica em VOA_BICO. */
+    var LV='#4A4A45';
+    return '<svg class="astro voa" viewBox="0 0 312 300" role="img" aria-label="Mascote astronauta voando com o leitor" xmlns="http://www.w3.org/2000/svg"><g transform="rotate(16 120 150)">'
+     +'<g class="jato"><path d="M46 206H80Q84 236 63 282Q42 236 46 206Z" fill="'+L+'"/><path d="M54 206H72Q74 224 63 250Q52 224 54 206Z" fill="#fff"/></g>'
+     +'<rect x="40" y="124" width="46" height="84" rx="14" fill="'+L+'" stroke="'+I+'" stroke-width="5"/><path d="M52 144h22M52 158h22M52 172h22" stroke="'+I+'" stroke-width="4" stroke-linecap="round"/>'
+     +'<g class="perna">'+limb('M110 212Q112 240 92 256',26)+'<g transform="rotate(48 86 262)"><rect x="68" y="253" width="36" height="22" rx="9" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/><rect x="68" y="261" width="36" height="5" fill="'+L+'"/></g></g>'
+     +'<g class="perna b">'+limb('M138 212Q146 238 134 262',26)+'<g transform="rotate(30 130 270)"><rect x="112" y="261" width="36" height="22" rx="9" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/><rect x="112" y="269" width="36" height="5" fill="'+L+'"/></g></g>'
+     +'<rect x="76" y="116" width="88" height="106" rx="32" fill="'+W+'" stroke="'+I+'" stroke-width="5"/>'
+     +'<path d="M150 124Q161 168 150 214L158 214Q171 168 156 124Z" fill="'+SH+'"/>'
+     +'<rect x="94" y="140" width="52" height="44" rx="9" fill="'+I+'"/>'
+     +'<path d="M101 148v20M106 148v20M111 148v20M117 148v20M122 148v20M128 148v20M134 148v20M139 148v20" stroke="'+L+'" stroke-width="2" stroke-linecap="round"/><path d="M103.5 148v20M114 148v20M125 148v20M136.5 148v20" stroke="'+L+'" stroke-width="3.2" stroke-linecap="round"/>'
+     +'<circle cx="104" cy="177" r="2.6" fill="'+L+'"/><circle cx="114" cy="177" r="2.6" fill="'+L+'" opacity=".45"/>'
+     +'<rect x="84" y="196" width="72" height="12" rx="3" fill="'+L+'" stroke="'+I+'" stroke-width="4"/>'
+     +'<rect x="90" y="120" width="60" height="16" rx="8" fill="'+L+'" stroke="'+I+'" stroke-width="4"/>'
+     +limb('M88 146Q62 158 54 186',24)+'<circle cx="53" cy="192" r="13" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/>'
+     +limb('M156 146Q184 164 206 156',24)
+     +'<g transform="rotate(14 206 152)"><rect x="194" y="134" width="46" height="28" rx="8" fill="'+LV+'" stroke="'+I+'" stroke-width="3"/><rect x="200" y="140" width="20" height="8" rx="3" fill="'+L+'"/><rect x="235" y="138" width="9" height="20" rx="3" fill="'+L+'" stroke="'+I+'" stroke-width="2"/><circle cx="208" cy="163" r="13" fill="'+LV+'" stroke="'+I+'" stroke-width="4"/></g>'
+     +helmet.replace('<circle cx="120" cy="11"','<path d="M120 28V16" stroke="'+W+'" stroke-width="3"/><circle cx="120" cy="11"').replace('<path d="M120 30V14" stroke="'+I+'" stroke-width="5"','<path d="M120 30V14" stroke="'+I+'" stroke-width="9"')+'</g></svg>';
+  }
   var tail='';
   if(box==='none'){tail='';}
   else if(box!==false){
@@ -1961,10 +1981,11 @@ function closeTV(){
 
 /* ---------- Login ---------- */
 function showErr(id,msg){var e=$(id);if(!e)return;e.textContent=msg;e.hidden=!msg;}
-/* Esteira do login: os pacotes andam para a direita; ao cruzar o feixe (x=BX) a etiqueta fica lime.
+/* Esteira do login: o astronauta paira atrás das caixas e bipa cada uma; ao cruzar o feixe (x=BX) a etiqueta fica lime e sobe um visto.
    Duas camadas iguais e sincronizadas, cortadas uma de cada lado do feixe. */
+var VOA_BICO=[238,192],VOA_VISOR=[139.3,82.7];
 function esteiraSVG(){
-  var AX=260,BX=AX+294,P=1200,H=236;
+  var E=.77,TX=316,TY=92,AX=TX-VOA_BICO[0]*E,AY=TY-VOA_BICO[1]*E,BX=480,P=1200,H=236,CICLO=15;
   var boxes=[[10,96,70],[150,70,50],[262,124,98],[432,84,62],[560,62,46],[668,112,84],[832,90,68],[972,72,54],[1084,98,78]];
   function layer(on){
     var g='';
@@ -1981,15 +2002,23 @@ function esteiraSVG(){
   var rol='',legs='';
   for(var r=24;r<2400;r+=48)rol+='<circle class="rol" cx="'+r+'" cy="262" r="10"/>';
   for(var l=60;l<2400;l+=300)legs+='<rect class="leg" x="'+l+'" y="272" width="8" height="27"/>';
-  var ast=astro('normal','full','none').replace('<svg class="astro"','<svg class="astro" x="'+AX+'" y="8" width="240" height="223"');
+  var ast=astro('normal','voa').replace('<svg class="astro voa"','<svg class="astro voa" x="'+AX+'" y="'+AY+'" width="'+312*E+'" height="'+300*E+'"');
+  /* Cada bipe dura um instante do ciclo da esteira: o atraso negativo o acerta com a hora em que a etiqueta cruza o feixe. */
+  var luz='',ok='';
+  boxes.forEach(function(b,i){
+    var cx=b[0]+b[1]/2+(i%2?7:-7),t=((BX-cx+P)%P)/P*CICLO,d=' style="animation-delay:'+(t-CICLO).toFixed(2)+'s"',y=H-b[2]-24;
+    luz+='<path class="bipe"'+d+' d="M'+TX+' '+TY+'L'+BX+' 126V'+H+'Z"/>';
+    ok+='<g class="visto"'+d+'><circle cx="'+BX+'" cy="'+y+'" r="16"/><path d="M'+(BX-7)+' '+y+'l5 6 9 -11"/></g>';
+  });
   return '<svg viewBox="0 0 2400 300" preserveAspectRatio="xMinYMax slice" xmlns="http://www.w3.org/2000/svg">'
    +'<defs><clipPath id="cpA"><rect x="-10" y="0" width="'+(BX+10)+'" height="300"/></clipPath><clipPath id="cpB"><rect x="'+BX+'" y="0" width="2400" height="300"/></clipPath></defs>'
    +'<path class="floor" d="M0 299H2400"/>'+legs+rol
    +'<rect class="belt" x="0" y="'+H+'" width="2400" height="16"/><path class="dash" d="M0 '+(H+8)+'H2400"/>'
+   +'<g class="chega"><path class="vento" d="M'+(AX-70)+' '+(AY+92)+'h54M'+(AX-104)+' '+(AY+134)+'h72M'+(AX-60)+' '+(AY+172)+'h40"/><g class="paira" style="transform-origin:'+TX+'px '+TY+'px">'+ast+'</g></g>'
    +'<g clip-path="url(#cpA)"><g class="run">'+layer(false)+'</g></g>'
    +'<g clip-path="url(#cpB)"><g class="run">'+layer(true)+'</g></g>'
-   +'<path class="beam" d="M'+(AX+192)+' 140L'+BX+' 128V'+H+'Z"/><path class="scanl" d="M'+BX+' 128V'+H+'"/>'
-   +ast+'</svg>';
+   +'<g class="mira"><g class="feixe" style="transform-origin:'+BX+'px '+TY+'px"><path class="beam" d="M'+TX+' '+TY+'L'+BX+' 126V'+H+'Z"/>'+luz+'</g><path class="scanl" d="M'+BX+' 126V'+H+'"/></g>'+ok
+   +'</svg>';
 }
 function paintMascot(){
   var e=$('#esteira'),b=$('#mk2');
@@ -2095,7 +2124,8 @@ function enterApp(u){
   if(location.hash==='#tv')openTV();
   if(saida)saida();
 }
-/* Decolagem: ao entrar, o astronauta liga os jatos e sobe levando a tela de acesso com ele; o feixe do leitor abre o aplicativo.
+/* Decolagem: ao entrar, o astronauta larga a esteira, sobe e vem na direção de quem olha até o visor cobrir a tela;
+   os olhos se fecham numa linha e o visor se abre no aplicativo.
    Voa uma cópia da tela. A de verdade já saiu, então o aplicativo responde desde o começo, e qualquer toque ou tecla encerra o voo.
    O aplicativo não se move por baixo: se ele mudasse de tamanho, o primeiro clique erraria o alvo. */
 var vooFim=null;
@@ -2103,32 +2133,48 @@ function voo(){
   if(vooFim)vooFim();
   var l=$('#login'),a=l.querySelector('svg.astro');
   if(l.hidden||!a||calmo.matches||document.hidden||!l.animate||location.hash==='#tv')return null;
-  var m=a.getScreenCTM(),R={left:m.e,top:m.f,width:312*m.a,height:290*m.d},H=window.innerHeight,topo=window.scrollY,tempos=l.getAnimations({subtree:true}).map(function(x){return x.currentTime;});
+  var m=a.getScreenCTM(),R={left:m.e,top:m.f,width:312*m.a,height:300*m.d},W=window.innerWidth,H=window.innerHeight,topo=window.scrollY,tempos=l.getAnimations({subtree:true}).map(function(x){return x.currentTime;});
   var v=document.createElement('div'),c=l.cloneNode(true);
   v.className='voo';v.setAttribute('aria-hidden','true');v.inert=true;
   [c].concat([].slice.call(c.querySelectorAll('[id]:not(svg *)'))).forEach(function(e){e.removeAttribute('id');});
   [].forEach.call(c.querySelectorAll('input[type=password]'),function(e){e.value=e.value.replace(/[^]/g,'x');});
-  c.querySelector('svg.astro').style.visibility='hidden';[].forEach.call(c.querySelectorAll('.beam,.scanl'),function(e){e.style.visibility='hidden';});
+  c.querySelector('svg.astro').style.visibility='hidden';[].forEach.call(c.querySelectorAll('.mira,.visto,.vento'),function(e){e.style.visibility='hidden';});
   /* O celular pode estar rolado ou com o teclado aberto: o astronauta parte sempre de dentro da tela. */
-  var y=Math.min(R.top,H-R.height*1.1),fumo='';
+  var y=Math.max(0,Math.min(R.top,H-R.height*1.1)),px=VOA_VISOR[0]/312,py=VOA_VISOR[1]/300,G=3,ox=R.left+R.width*px,oy=y+R.height*py,fumo='',raios='';
   for(var i=0;i<7;i++)fumo+='<i style="--x:'+[-150,-105,-60,0,55,100,145][i]+'%;--s:'+[1.1,1.5,1.2,1.7,1.3,1.6,1][i]+'"></i>';
-  v.innerHTML='<div class="voo-t"></div><div class="voo-l"></div><div class="voo-f" style="left:'+(R.left+R.width*.3)+'px;top:'+(y+R.height*.78)+'px;width:'+R.width*.2+'px">'+fumo+'</div>'
-   +'<div class="voo-a" style="left:'+R.left+'px;top:'+y+'px;width:'+R.width+'px;height:'+R.height+'px"><div class="voo-j"><b></b><b></b></div>'+astro('happy','full','none')+'</div>';
+  for(i=0;i<14;i++)raios+='<i style="transform:rotate('+(i*25.7+[0,9,-7][i%3]).toFixed(1)+'deg)"><b></b></i>';
+  v.innerHTML='<div class="voo-t"></div><div class="voo-r">'+raios+'</div><div class="voo-f" style="left:'+(R.left+R.width*.12)+'px;top:'+(y+R.height*.86)+'px;width:'+R.width*.2+'px">'+fumo+'</div>'
+   /* Desenhado em tamanho triplo e reduzido, para não borrar quando chega perto. */
+   +'<div class="voo-a" style="left:'+(ox-R.width*G*px)+'px;top:'+(oy-R.height*G*py)+'px;width:'+R.width*G+'px;height:'+R.height*G+'px;transform-origin:'+px*100+'% '+py*100+'%;transform:scale('+1/G+')">'+astro('normal','voa')+'</div>'
+   +'<div class="voo-p"></div><div class="voo-p b"></div>';
   v.firstChild.appendChild(c);
   document.body.insertBefore(v,document.body.firstChild);
   v.firstChild.scrollTop=topo;
   c.getAnimations({subtree:true}).forEach(function(x,i){if(tempos[i]!=null)x.currentTime=tempos[i];});
   return function(){
     window.scrollTo(0,0);
-    var abre='cubic-bezier(.65,0,.25,1)',t=v.querySelector('.voo-t'),ast=v.querySelector('.voo-a'),dx=Math.max(-R.width*.1,Math.min(window.innerWidth/2-R.left-R.width/2,window.innerWidth*.22));
-    function an(e,q,ms,d,ea){return e.animate(q,{duration:ms,delay:d,easing:ea||SAI,fill:'both'});}
-    an(ast.querySelector('svg'),[{transform:'none'},{transform:'translateY(5%) scale(1.07,.9)',offset:.7},{transform:'none'}],320,0,'ease-out');
-    an(ast.querySelector('.voo-j'),[{transform:'scaleY(.2)',opacity:0},{transform:'scaleY(.6)',opacity:1,offset:.25},{transform:'scaleY(1.25)',opacity:1}],700,140);
-    an(ast,[{transform:'none'},{transform:'translate('+dx+'px,'+-(y+R.height*2.1)+'px) rotate(7deg) scale(1.35)'}],1050,280,abre);
-    [].forEach.call(v.querySelectorAll('.voo-f i'),function(e){an(e,[{transform:'scale(.3)',opacity:0},{opacity:1,offset:.2},{transform:'translateX(var(--x)) scale(var(--s))',opacity:0}],800,240);});
-    an(v.querySelector('.voo-l'),[{opacity:0},{opacity:1}],200,250);
-    an(t,[{clipPath:'inset(0 0 0 0)'},{clipPath:'inset(0 0 100% 0)'}],1000,400,abre);
-    var fim=an(v.querySelector('.voo-l'),[{transform:'translateY(6px)'},{transform:'translateY(-100vh)'}],1000,400,abre);
+    var SOBE=1300,ast=v.querySelector('.voo-a'),dx=W/2-ox,dy=H/2-oy,un=R.width/312,S=1,q=[],n=36;
+    /* Até onde crescer: o visor é um retângulo de 96 por 68 com cantos de 32, e tem de cobrir a tela inteira. */
+    while(Math.hypot(Math.max(0,W/2/(un*S)-16),Math.max(0,H/2/(un*S)-2))>30)S*=1.04;
+    function an(e,q,ms,d,ea){return e.animate(q,{duration:ms,delay:d||0,easing:ea||SAI,fill:'both'});}
+    function suave(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
+    for(var k=0;k<=n;k++){
+      var f=k/n,recua=Math.sin(Math.PI*Math.min(1,f/.26)),u=Math.max(0,(f-.16)/.84),sobe=1-Math.pow(1-suave(u/.8),1.6);
+      q.push({offset:f,transform:'translate('+(dx*suave(u/.86)-R.width*.1*recua).toFixed(1)+'px,'+(dy*sobe+R.height*.09*recua-H*.07*Math.sin(Math.PI*suave(u/.86))).toFixed(1)+'px) rotate('+(-9*recua+10*Math.sin(Math.PI*suave(u/.6))-16*suave((u-.3)/.45)).toFixed(2)+'deg) scale('+(Math.exp(Math.log(S)*Math.pow(u,2.5))*(1-.07*recua)/G).toFixed(4)+')'});
+    }
+    an(ast,q,SOBE,0,'linear');
+    /* O sorriso e o reflexo do visor somem antes, para sobrar só a linha dos olhos. */
+    [].forEach.call(ast.querySelectorAll('.blink~path,[opacity=".16"]'),function(e){an(e,[{opacity:e.getAttribute('opacity')||1},{opacity:0}],120,SOBE-200,'linear');});
+    an(ast.querySelector('.blink'),[{transform:'none'},{transform:'scaleY(.04)'}],170,SOBE-170,'ease-out');
+    [].forEach.call(v.querySelectorAll('.voo-f i'),function(e){an(e,[{transform:'scale(.3)',opacity:0},{opacity:1,offset:.2},{transform:'translateX(var(--x)) scale(var(--s))',opacity:0}],800,180);});
+    [].forEach.call(v.querySelectorAll('.voo-r b'),function(e,i){an(e,[{transform:'translateX(12vmax) scaleX(.1)',opacity:0},{opacity:.9,offset:.4},{transform:'translateX(75vmax) scaleX(1)',opacity:0}],520,620+i%4*70,'cubic-bezier(.5,0,.8,.6)');});
+    an(v.querySelector('.voo-t>*'),[{transform:'none',opacity:1},{transform:'scale(.9)',opacity:0}],620,300,'cubic-bezier(.4,0,.6,1)');
+    /* Com o visor cobrindo tudo, as duas metades pretas assumem o lugar dele e se abrem. */
+    [ast,v.querySelector('.voo-t')].forEach(function(e){an(e,[{opacity:1},{opacity:0}],1,SOBE+20,'step-end');});
+    var fim;[].forEach.call(v.querySelectorAll('.voo-p'),function(e,i){
+      an(e,[{opacity:0},{opacity:1}],1,SOBE,'step-end');
+      fim=an(e,[{transform:'none'},{transform:'translateY('+(i?101:-101)+'%)'}],520,SOBE+60,'cubic-bezier(.7,0,.2,1)');
+    });
     vooFim=function(){
       vooFim=null;v.remove();
       ['pointerdown','keydown'].forEach(function(k){document.removeEventListener(k,corta,true);});
