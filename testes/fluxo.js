@@ -1,18 +1,19 @@
 /* Testes do Skannio no navegador. Rode com: npm test */
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
-const HTML = path.join(__dirname, '..', 'index.html');
+const RAIZ = path.join(__dirname, '..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const KEY = 'expedicao.web.v1';
 let base, browser;
 const casos = [];
 const caso = (nome, f, opts) => casos.push([nome, f, opts]);
 
 async function abre(opts = {}) {
-  const ctx = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', ...opts });
+  const ctx = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', ...opts });
   const p = await ctx.newPage();
   p.erros = [];
   p.on('pageerror', e => { if (e.name !== 'SaveError') p.erros.push(e.message); });
-  await p.goto(base);
+  await p.goto(base); await p.click('[data-act=lg][data-v=local]');
   await p.fill('#s_nome', 'Ana Teste'); await p.fill('#s_login', 'ana');
   await p.fill('#s_pw', 'segredo1'); await p.fill('#s_pw2', 'segredo1');
   await p.click('#l_btn'); await p.waitForSelector('#shell:not([hidden])');
@@ -158,7 +159,7 @@ caso('cópia adulterada não injeta código', async p => {
   await p.waitForTimeout(200); assert.equal(await p.evaluate(() => window.furou), undefined);
 });
 for (const [nome, viewport] of [['celular', { width: 390, height: 844 }], ['computador', { width: 1366, height: 768 }]]) caso('nenhuma tela estoura a largura no ' + nome, async p => {
-  for (const [v, ss] of Object.entries({ hoje: [], bip: [], gaiolas: ['g', 'r'], pedidos: ['l', 'imp'], etq: ['of', 'in', 'fo'], fechar: ['r', 'rom'], hist: [], dev: ['r', 'f', 'a'], est: ['e', 's', 'm', 'n'], vendas: ['r', 'b', 'l'], int: ['c', 'p', 'd'], users: ['e', 'n'], conta: [] })) for (const s of ss.length ? ss : [undefined]) {
+  for (const [v, ss] of Object.entries({ hoje: [], painel: [], compras: ['r', 'o', 'f'], fin: ['r', 'c', 't'], bip: [], gaiolas: ['g', 'sep', 'r'], pedidos: ['l', 'imp'], etq: ['of', 'in', 'fo'], fechar: ['r', 'rom'], hist: [], dev: ['r', 'f', 'a'], est: ['e', 's', 'm', 'n'], vendas: ['r', 'b', 'l'], int: ['c', 'n', 'p', 'd'], users: ['e', 'n'], conta: [] })) for (const s of ss.length ? ss : [undefined]) {
     await vai(p, v, s); const w = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(w <= viewport.width, `${v}:${s} ${w}px`);
   }
 }, { viewport });
@@ -167,7 +168,7 @@ caso('painel de TV cabe na tela', async p => {
   for (const n of [5, 8]) { 
     if (n === 8) { await importa(p, ['A', 'B', 'C'].map((g, i) => `Z${i};Outro;Item;ZZ00000000${i};Transportadora ${g}`).join('\n')); await confirma(p); }
     await p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'tv'; document.body.append(b); b.click(); b.remove(); });
-    const f = await p.evaluate(() => { const g = document.querySelector('.tv-grid').getBoundingClientRect(), m = document.querySelector('#tvMsg').getBoundingClientRect(); const t = Math.max(...[...document.querySelectorAll('.tv-tile')].map(x => x.getBoundingClientRect().bottom)); return [t, m.top, m.bottom, innerHeight]; });
+    const f = await p.evaluate(() => { const g = document.querySelector('.tv-grid').getBoundingClientRect(), m = document.querySelector('#tvMsg').getBoundingClientRect(); const t = Math.max(...[...document.querySelectorAll('.tv-tile')].map(x => x.getBoundingClientRect().bottom)); return [t, m.top, m.bottom, innerHeight]; }); if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}/tv${n}.png` });
     assert.ok(f[0] <= f[1] && f[2] <= f[3] + 1, n + ' gaiolas: ' + f); await p.keyboard.press('Escape');
   }
 }, { viewport: { width: 1280, height: 720 } });
@@ -177,8 +178,56 @@ caso('perfis só abrem o que podem', async p => {
   assert.match(await p.textContent('#view h1'), /Bipagem/); await vai(p, 'vendas'); assert.match(await p.textContent('#view h1'), /Bipagem/);
 });
 
+caso('separação conta cada produto do pedido', async p => {
+  await importa(p, 'pedido;canal;produto;codigo;coleta;sku;quantidade\nX1;Outro;Vaso;BR111111111111;G9;DC-001;2\nX1;Outro;Manta;BR111111111111;G9;DC-003;1'); await confirma(p);
+  const ean = Object.fromEntries((await estado(p)).products.map(x => [x.sku, x.ean]));
+  await vai(p, 'gaiolas', 'sep'); await p.selectOption('#sepG', 'G9');
+  for (const k of ['DC-003', 'DC-003', 'DC-001', 'DC-001']) await bipa(p, '#sepIn', ean[k]);
+  let o = (await estado(p)).orders.find(o => o.id === 'X1'); assert.equal(o.sep, 3); assert.deepEqual(o.seps, { 'DC-001': 2, 'DC-003': 1 });
+  await p.click('[data-act=sep-undo]'); o = (await estado(p)).orders.find(o => o.id === 'X1'); assert.equal(o.seps['DC-001'], 1);
+});
+caso('registrar coleta não baixa o estoque de novo', async p => {
+  await importa(p, 'pedido;canal;produto;codigo;coleta;sku;quantidade\nX1;Outro;Vaso;BR111111111111;G9;DC-001;2'); await confirma(p);
+  await etapa(p, 1); await bipa(p, '#scanIn', 'BR111111111111'); await etapa(p, 2); await bipa(p, '#scanIn', 'BR111111111111');
+  const s = saldo(await estado(p), 'DC-001');
+  await vai(p, 'gaiolas', 'g'); await p.click('[data-act=col-ask][data-g=G9]'); await p.click('[data-act=col-do][data-g=G9]');
+  const d = await estado(p); assert.equal(saldo(d, 'DC-001'), s); assert.ok(d.orders.find(o => o.id === 'X1').saida.em);
+});
+caso('compra recebida entra no estoque e vira conta uma vez só', async p => {
+  await vai(p, 'compras', 'f'); await p.fill('[data-m="fo.nome"]', 'Fornecedor X'); await p.click('[data-form=gforn] [type=submit]');
+  await vai(p, 'compras', 'r'); await p.selectOption('#ff', 'all');
+  for (const k of (await estado(p)).products.map(x => x.sku)) await p.evaluate(k => { const e = document.querySelector(`[data-sug="${k}"]`); e.value = k === 'DC-001' ? 5 : 0; e.dispatchEvent(new Event('change', { bubbles: true })); }, k);
+  await p.click('[data-act=oc-gen]'); const a = await estado(p), oc = a.compras.find(c => c.itens.some(i => i.sku === 'DC-001' && i.qtd === 5) && c.status === 'aberto');
+  await vai(p, 'compras', 'o'); await p.click(`[data-act=oc-sel][data-id="${oc.id}"]`); await p.click(`[data-act=oc-rec][data-id="${oc.id}"]`);
+  const d = await estado(p); assert.equal(saldo(d, 'DC-001'), saldo(a, 'DC-001') + 5); assert.equal(d.contas.length, a.contas.length + 1); assert.equal(d.compras.find(c => c.id === oc.id).status, 'recebido');
+});
+caso('conta parcelada, paga e excluída', async p => {
+  await p.click('[data-act=sound]'); await vai(p, 'fin', 'c'); const n = (await estado(p)).contas.length;
+  await p.selectOption('[data-m="ct.forma"]', 'p'); await p.fill('[data-m="ct.desc"]', 'Aluguel teste'); await p.fill('[data-m="ct.valor"]', '1.000,00'); await p.fill('[data-m="ct.vezes"]', '3'); await p.click('[data-form=gconta] [type=submit]');
+  const c = (await estado(p)).contas.filter(c => /Aluguel teste/.test(c.desc)); assert.equal(c.length, 3); assert.equal(Math.round(c.reduce((a, x) => a + x.valor, 0) * 100), 100000);
+  await p.click(`[data-act=ct-pay][data-id="${c[0].id}"]`); await p.click('[data-act=ct-pay-do]'); assert.ok((await estado(p)).contas.find(x => x.id === c[0].id).pago);
+  await p.click(`[data-act=ct-del][data-id="${c[1].id}"]`); await p.click('[data-act=ct-del-do]'); assert.equal((await estado(p)).contas.length, n + 2);
+});
+caso('código repetido em dois pedidos deixa escolher', async p => {
+  await p.click('[data-act=sound]');
+  await p.evaluate(k => { const s = JSON.parse(localStorage[k]); s.orders.unshift(...['Y1', 'Y2'].map(id => ({ id, canal: 'Outro', produto: 'Vaso', codigo: 'BR777777777777', coleta: 'G9', etapa: 0, t1: 0, t2: 0 }))); localStorage[k] = JSON.stringify(s); }, KEY);
+  await p.reload(); await p.waitForSelector('#shell:not([hidden])'); await etapa(p, 1); await bipa(p, '#scanIn', 'BR777777777777');
+  await p.locator('[data-act=scan-pick]').nth(1).click();
+  const o = (await estado(p)).orders.filter(o => /^Y/.test(o.id)); assert.equal(o.filter(x => x.etapa === 1).length, 1);
+});
+caso('planilha de ERP com vários produtos e carrinho', async p => {
+  await vai(p, 'pedidos', 'imp'); await p.selectOption('#impSrc', 'bling');
+  await p.fill('#csv', 'Número do pedido,Marketplace,Código do produto,Descrição do produto,Quantidade,Código de rastreio,Situação\n901,Shopee,DC-001,Vaso,2,BR900000000001,Em aberto\n901,Shopee,DC-003,Manta,1,BR900000000001,Em aberto\n902,Shopee,DC-001,Vaso,1,BR900000000001,Em aberto\n903,Shopee,DC-001,Vaso,x,BR900000000003,Em aberto\n904,Shopee,DC-001,Vaso,1,BR900000000004,Cancelado');
+  await p.click('[data-act=imp-do]'); await p.click('[data-act=impm-ok]'); assert.match(await p.textContent('#view'), /quantidade "x" inválida/); await confirma(p);
+  const o = (await estado(p)).orders.filter(o => /^90\d$/.test(o.id)); assert.equal(o.length, 1); assert.equal(o[0].vendas, '901, 902'); assert.deepEqual(o[0].itens.map(i => [i.sku, i.qtd]), [['DC-001', 3], ['DC-003', 1]]);
+});
+
 (async () => {
-  const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(HTML)); }).listen(0);
+  const srv = http.createServer((q, r) => {
+    const f = path.join(RAIZ, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/\/$/, '/index.html'));
+    if (!f.startsWith(RAIZ) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
+    r.setHeader('content-type', MIME[path.extname(f)] || 'application/octet-stream'); r.end(fs.readFileSync(f));
+  }).listen(0);
   base = `http://localhost:${srv.address().port}/`;
   browser = await chromium.launch();
   let ruins = 0; const fila = casos.filter(([nome]) => !process.argv[2] || nome.includes(process.argv[2]));
