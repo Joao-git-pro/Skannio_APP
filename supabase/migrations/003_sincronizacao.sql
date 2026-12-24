@@ -284,3 +284,11 @@ create policy "equipe ve fotos da loja" on storage.objects for select to authent
   using (bucket_id = 'fotos' and (storage.foldername(name))[1] = (select privado.minha_loja())::text);
 create policy "equipe envia fotos da loja" on storage.objects for insert to authenticated
   with check (bucket_id = 'fotos' and (storage.foldername(name))[1] = (select privado.minha_loja())::text);
+
+-- Lojas abertas pela versão antiga antes desta migração.
+do $$ declare l record; begin
+  for l in select * from public.lojas x where not exists (select 1 from privado.loja_sinc s where s.loja_id = x.id) loop
+    insert into privado.loja_sinc (loja_id, codigo) values (l.id, 'loja-' || left(replace(l.id::text, '-', ''), 6));
+    insert into privado.sinc (loja_id, tipo, id, rev, por) values (l.id, 'config', '1', 1, l.criado_por);
+  end loop;
+end $$;
