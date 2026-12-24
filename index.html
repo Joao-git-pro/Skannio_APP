@@ -14,6 +14,7 @@
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/gestao.css">
 </head>
 <body>
 
@@ -44,6 +45,7 @@
     <div class="bar">
       <div class="l"><b class="mbrand">Skannio</b><span id="barDate"></span><span id="net" class="pill"><i></i><span></span></span></div>
       <div class="r">
+        <button class="btn sm bsc" data-act="x-busca">Buscar <kbd>Ctrl K</kbd></button>
         <button class="btn sm" data-act="sound" id="sndBtn"></button>
         <button class="btn sm" data-act="tv" id="tvBtn">Painel de TV</button>
         <div class="user" id="userChip"></div>
@@ -71,6 +73,7 @@
 <style id="pageStyle"></style>
 
 <script src="vendor/supabase/supabase.js"></script>
+<script src="js/gestao.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
