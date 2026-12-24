@@ -2,6 +2,7 @@
 create function ck(b boolean, n text) returns void language plpgsql as $$ begin if b is not true then raise exception 'FALHA %', n; end if; raise notice 'ok %', n; end $$;
 create function s(r bigint, m text, e int default 1) returns jsonb language sql as $$ select public.sincroniza(e, r, m::jsonb) $$;
 insert into auth.users(id,email) values ('00000000-0000-0000-0000-00000000000a','a@x.com'),('00000000-0000-0000-0000-00000000000b','b@x.com'),('00000000-0000-0000-0000-00000000000c','g.casa-d@equipe.skannio.invalid'),('00000000-0000-0000-0000-00000000000e','e@x.com');
+select ck(privado.permitido('escritorio','cliente','muda','1','{"a":1}') is not null and privado.permitido('escritorio','cliente','apaga','1','{}') is null and privado.permitido('galpao','cliente','novo','1','{}') is null and privado.permitido('escritorio','caixa','novo','1','{}') is null and privado.permitido('galpao','transf','novo','1','{"a":1}') is not null and privado.permitido('admin','transf','muda','1','{}') is null and not privado.visivel('escritorio','lanc'),'perfis nos tipos novos');
 set role authenticated; set t.uid='00000000-0000-0000-0000-00000000000a';
 select public.abrir_loja('Casa & Decoração','Ana');
 select ck(minha_conta()->>'codigo'='casa-decoracao' and (minha_conta()->>'vazia')::bool,'abre loja e codigo');
@@ -26,7 +27,6 @@ set t.uid='00000000-0000-0000-0000-00000000000e';
 select s(9999,'[{"t":"compra","i":"OC","op":"muda","d":{"status":"cancelado"}},{"t":"pedido","i":"1","op":"apaga"},{"t":"pedido","i":"2","op":"apaga"},{"t":"config","i":"1","op":"muda","d":{"meta":5,"loja":"L"}}]') is not null;
 set t.uid='00000000-0000-0000-0000-00000000000a';
 create temp table e as select x->>'t' t,x->>'i' i,x->'d' d,(x->>'x')::bool x from jsonb_array_elements(s(0,'[]')->'regs') x;
-select ck(privado.permitido('escritorio','cliente','muda','1','{"a":1}') is not null and privado.permitido('escritorio','cliente','apaga','1','{}') is null and privado.permitido('galpao','cliente','novo','1','{}') is null and privado.permitido('escritorio','caixa','novo','1','{}') is null and privado.permitido('galpao','transf','novo','1','{"a":1}') is not null and privado.permitido('admin','transf','muda','1','{}') is null and not privado.visivel('escritorio','lanc'),'perfis nos tipos novos');
 select ck((select d->>'status' from e where i='OC')='recebido','compra recebida nao cancela');
 select ck((select x from e where t='pedido' and i='2') and not (select x from e where t='pedido' and i='1'),'escritorio so apaga antes de imprimir');
 select ck((select not d ? 'obs' from e where t='pedido' and i='1'),'campo removido some');
