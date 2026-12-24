@@ -257,7 +257,8 @@ function beep(kind){
 }
 function flash(kind){var f=$('#flash');f.className='flash '+kind;void f.offsetWidth;f.className='flash '+kind+' go';}
 var toastT=null;
-function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},2600);}
+function toast(msg){var t=$('#toast');var ja=!t.hidden;if(t._f){t._f.onfinish=null;t._f.cancel();t._f=null;}t.textContent=msg;t.hidden=false;if(!ja)anima(t,[{transform:'translate(-50%,14px)',opacity:0},{transform:'translate(-50%,0)',opacity:1}],200);
+  clearTimeout(toastT);toastT=setTimeout(function(){var f=anima(t,[{opacity:1},{opacity:0}],140);if(f){t._f=f;f.onfinish=function(){t._f=null;t.hidden=true;};}else t.hidden=true;},2600);}
 function copy(text){
   function fb(){var ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}document.body.removeChild(ta);toast(ok?'Copiado':'Não foi possível copiar. Selecione o texto e copie.');}
   try{navigator.clipboard.writeText(text).then(function(){toast('Copiado');},fb);}catch(e){fb();}
@@ -355,13 +356,13 @@ function renderRes(){
     el.innerHTML=rmHTML('idle')+'<div class="t">Pronto para bipar</div><div>'+(stage()===1?'Bipe cada etiqueta assim que ela sair da impressora.':'Bipe o pacote fechado e coloque na gaiola que aparecer aqui.')+'</div>';
     return;
   }
-  el.className='res '+r.tone;
+  el.className='res '+r.tone;movRes(el,r);
   el.innerHTML=rmHTML(r.tone)+'<div class="t">'+esc(r.title)+'</div><div class="big">'+esc(r.big)+'</div>'+r.lines.map(function(l){return '<div>'+esc(l)+'</div>';}).join('')
    +(r.choices?'<div class="acts choices">'+r.choices.map(function(c){return '<button class="btn" data-act="scan-pick" data-id="'+esc(c.id)+'" data-code="'+esc(c.code)+'">'+esc(c.t)+'</button>';}).join('')+'</div>':'');
 }
-function updateBip(){var s=$('#stats');if(!s)return;
+function updateBip(){var s=$('#stats');if(!s)return;var foto=movFoto(s);
   $('#bipacts').innerHTML=(ui.chk?'<button class="btn" data-act="chk-x">Parar conferência do pedido '+esc(ui.chk.id)+'</button>':'')+(ui.undo?'<button class="btn" data-act="undo">Desfazer última bipagem ('+esc(ui.undo.id)+')</button>':'');
-  s.innerHTML=statsHTML();$('#recent').innerHTML=recentHTML();renderRes();}
+  s.innerHTML=statsHTML();$('#recent').innerHTML=recentHTML();renderRes();movMuda(s,foto);}
 function focusScan(){var i=$('[data-scan]');if(i)i.focus();}
 
 /* ---------- Mascote ---------- */
@@ -1448,7 +1449,7 @@ function fb(kind){beep(kind);flash(kind);}
 function paint(el,r,idle){
   if(!el)return;
   if(!r){el.className='res idle';el.innerHTML=rmHTML('idle')+'<div class="t">Pronto para bipar</div><div>'+esc(idle)+'</div>';return;}
-  el.className='res '+r.tone;
+  el.className='res '+r.tone;movRes(el,r);
   el.innerHTML=rmHTML(r.tone)+'<div class="t">'+esc(r.title)+'</div><div class="big">'+esc(r.big)+'</div>'+r.lines.map(function(l){return '<div>'+esc(l)+'</div>';}).join('');
 }
 var IDLE2={'est:i':'Bipe cada unidade que está na prateleira. Ao final, ajuste só o que deu diferença.','est:e':'Bipe cada produto que está chegando. Cada bipe soma 1 unidade na entrada.','vendas:b':'Bipe cada produto vendido no balcão. O estoque baixa quando você finalizar.','dev:r':'Bipe o rastreio da etiqueta de devolução ou o número do pedido.'};
@@ -1751,8 +1752,39 @@ function viewDev(){
 var AFTER={etq:function(){var s=cur('etq','of');if(s==='in')etqRefresh(false);else if(s==='of')eoRefresh(false);},hoje:function(){},bip:function(){updateBip();focusScan();},dev:function(){paintRes2();focusScan();},est:function(){paintRes2();focusScan();},vendas:function(){paintRes2();focusScan();},gaiolas:function(){if(cur('gaiolas','g')==='sep'){paint($('#sepRes'),ui.sepRes,'Bipe cada unidade do produto que você separou. O app marca no primeiro pedido que ainda precisa dele.');var n=$('#sepIn');if(n)n.focus();}}};
 
 var TABS={admin:['hoje','bip','pedidos','dev'],escritorio:['hoje','bip','pedidos','etq'],galpao:['bip','gaiolas','dev','est']};
+/* ---------- Movimento ----------
+   Curto e só com transform e opacity. Nada aqui atrasa a leitura: o campo do leitor já está pronto antes de a animação terminar. */
+var calmo=window.matchMedia?matchMedia('(prefers-reduced-motion:reduce)'):{matches:true},SAI='cubic-bezier(.23,1,.32,1)',telaAnt='';
+function anima(el,q,ms,o){if(el&&el.animate&&!calmo.matches&&!document.hidden){o=o||{};o.duration=ms;o.easing=o.easing||SAI;return el.animate(q,o);}}
+/* Guarda barras e números antes de redesenhar, para mover só o que mudou. */
+function movFoto(raiz){
+  if(!raiz||calmo.matches)return null;
+  return {b:[].map.call(raiz.querySelectorAll('.bar2 i'),function(e){return e.style.width;}),m:[].map.call(raiz.querySelectorAll('.meter'),function(e){return e.querySelectorAll('.e2').length;}),n:[].map.call(raiz.querySelectorAll(NUMS),function(e){return e.textContent;})};
+}
+var NUMS='.day .big b,.leg dd,.falta b,.nn b,.tile .n,.tot .n,.card .n,.tv-total .n,.tv-tile .n,.tv-cont b';
+function movMuda(raiz,f){
+  if(!raiz||!f)return;
+  var b=raiz.querySelectorAll('.bar2 i'),m=raiz.querySelectorAll('.meter'),n=raiz.querySelectorAll(NUMS);
+  if(b.length===f.b.length)[].forEach.call(b,function(e,i){var de=parseFloat(f.b[i])||0,ate=parseFloat(e.style.width)||0;if(de!==ate&&ate){e.style.transformOrigin='left';anima(e,[{transform:'scaleX('+de/ate+')'},{transform:'none'}],320);}});
+  if(m.length===f.m.length)[].forEach.call(m,function(e,i){var c=e.querySelectorAll('.e2');[].slice.call(c,Math.max(f.m[i],c.length-12)).forEach(function(x,k){anima(x,[{transform:'scaleY(.25)'},{transform:'none'}],260,{delay:k*20,fill:'backwards'});});});
+  if(n.length===f.n.length)[].forEach.call(n,function(e,i){if(e.textContent===f.n[i])return;if(getComputedStyle(e).display==='inline')e.style.display='inline-block';anima(e,[{transform:'translateY(.28em)',opacity:.2},{transform:'none',opacity:1}],220);});
+}
+/* O aviso certo cresce; o errado treme. A diferença se percebe mesmo sem ler. */
+function movRes(el,r){
+  if(r._mov)return;r._mov=1;
+  setTimeout(function(){
+    if(r.tone==='ok')anima(el.querySelector('.t'),[{transform:'scale(.9)',opacity:.4},{transform:'none',opacity:1}],180);
+    else anima(el,[{transform:'none'},{transform:'translateX(-9px)'},{transform:'translateX(7px)'},{transform:'translateX(-4px)'},{transform:'none'}],240,{easing:'ease-out'});
+  },0);
+}
+function movEntra(raiz){
+  var l=[].filter.call(raiz.children,function(e){return !e.matches('.banner,.ph,.subtabs,.alert');}).slice(0,5);
+  l.forEach(function(e,i){anima(e,[{transform:'translateY(8px)',opacity:0},{transform:'none',opacity:1}],200,{delay:i*30,fill:'backwards'});});
+  [].slice.call(raiz.querySelectorAll('.bar2 i'),0,40).forEach(function(e,i){e.style.transformOrigin='left';anima(e,[{transform:'scaleX(0)'},{transform:'none'}],420,{delay:60+i*20,fill:'backwards'});});
+}
 function render(){
   if(!me)return;
+  var tela=ui.view+'|'+(ui.sub[ui.view]||''),mesma=tela===telaAnt,foto=mesma?movFoto($('#view')):null;telaAnt=tela;
   $('#tabbar').hidden=false;
   if(!allowed(ui.view))ui.view='bip';
   $('#nav').innerHTML=NAV.map(function(g){
@@ -1764,6 +1796,7 @@ function render(){
   $('#view').innerHTML=(S._corrupt?'<div class="banner"><span><b>Os dados salvos estavam corrompidos.</b> Nada foi apagado: guardei uma cópia. Baixe a cópia e restaure uma cópia de segurança em Integrações.</span><button class="btn sm" data-act="load-bak">Baixar cópia</button></div>':'')+(ui.semEspaco?'<div class="alert" role="alert">O Skannio não está salvando: o armazenamento deste navegador está cheio ou bloqueado. A última ação foi desfeita. <button class="btn sm" data-act="bk-down">Baixar cópia de segurança</button></div>':'')+(!NV&&S.sample&&ui.view!=='conta'?'<div class="banner"><span>Você está vendo dados de exemplo.</span>'+(me.perfil==='admin'?'<button class="btn sm" data-act="empty-ask-top">Apagar e começar do zero</button>':'')+'</div>':'')+fn();
   if(AFTER[ui.view])AFTER[ui.view]();
   camButtons();
+  if(mesma)movMuda($('#view'),foto);else movEntra($('#view'));
   $('#sidefoot').textContent=NV?NV.lojaNome+'. Os dados ficam na conta da loja.':'Os dados ficam salvos neste aparelho.';nvPinta();
   $('#sndBtn').textContent=S.sound?'Som ligado':'Som desligado';
   $('#sndBtn').setAttribute('aria-pressed',String(S.sound));
@@ -1781,11 +1814,13 @@ function render(){
 /* ---------- Painel de TV ---------- */
 function renderTV(){
   var tv=$('#tv');if(tv.hidden)return;
+  var fTV=movFoto($('#tvBody')),mAnt=$('#tvMsg').textContent;
   var c=counts(),g=groups();
   $('#tvBody').style.setProperty('--n',Math.min(g.length,g.length>6?4:g.length)||1);$('#tvBody').classList.toggle('duas',g.length>6);
   $('#tvBody').innerHTML='<div class="tv-total"><div class="n">'+c.conf+'<small> de '+c.t+' conferidos</small></div><p>'+(c.falta?'Faltam '+c.falta+' pacotes.':'Tudo conferido.')+'</p></div>'+meter(ativos(),'tvm')+expTV()
    +'<div class="tv-grid">'+g.map(function(x){return '<div class="tv-tile'+(x.total===x.conf?' feita':'')+'"><b>'+esc(x.coleta)+'</b><div class="n">'+x.conf+'<small> de '+x.total+'</small></div>'+meter(x.list)+'<span>'+(x.total-x.conf?'Faltam '+(x.total-x.conf):x.list.every(function(o){return o.saida;})?'Coletada':'Pronta para a coleta')+'</span>'+(S.cortes[x.coleta]&&x.total-x.conf?'<span class="tvc '+clsCorte(corte(x.coleta),1)+'">Coleta às '+esc(S.cortes[x.coleta])+', '+txtCorte(corte(x.coleta))+'</span>':'')+'</div>';}).join('')+'</div>';
   $('#tvMsg').textContent=S.messages.length?S.messages[ui.tvIdx%S.messages.length]:'Bipe todo pacote antes de sair.';
+  movMuda($('#tvBody'),fTV);if(mAnt&&mAnt!==$('#tvMsg').textContent)anima($('#tvMsg'),[{opacity:.2},{opacity:1}],400);
   $('#tvDate').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'});
 }
 var tvClockT=null,tvMsgT=null;
@@ -1863,7 +1898,7 @@ function showLogin(){
       +'<div class="pw2">'+c('Senha','s_pw','password','autocomplete="new-password" aria-describedby="pwh"')+c('Repita a senha','s_pw2','password','autocomplete="new-password"')+'</div><p class="hint" id="pwh" style="margin-top:-6px">Use 8 caracteres ou mais, com letras e números.</p>'+b('Criar e entrar')+(sb?'<div class="lks">'+vai('criar','Criar conta da loja')+vai('entrar','Entrar na conta da loja')+'</div>':''),
     local:'<h1 class="disp">Entrar</h1><form id="loginForm" data-form="login" novalidate>'+c('Usuário','l_user','text','autocomplete="username" autocapitalize="none" spellcheck="false"')+pwc+b('Entrar')+(sb?'<div class="lks">'+vai('criar','Criar conta da loja')+vai('entrar','Entrar na conta da loja')+'</div>':'')
   };
-  $('#lcard').innerHTML=T[ui.lg];
+  $('#lcard').innerHTML=T[ui.lg];anima($('#lcard'),[{transform:'translateY(6px)',opacity:0},{transform:'none',opacity:1}],200);
   $('#lnote').textContent={entrar:'Os mesmos dados em todos os aparelhos da loja.',criar:'Os mesmos dados em todos os aparelhos da loja.',local:'Os dados ficam salvos só neste navegador.',localNovo:'Os dados ficam salvos só neste navegador.'}[ui.lg]||'Sua loja, em qualquer aparelho.';
   if(ui.lg==='loja'&&ui.meta0){$('#n_loja').value=ui.meta0.loja||'';$('#n_nome').value=ui.meta0.nome||'';}
   codVis();
