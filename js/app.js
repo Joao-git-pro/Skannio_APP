@@ -3423,6 +3423,7 @@ var CX={
   tiny:{nome:'Tiny / Olist',oauth:false,campos:[['token','Token da API']],ajuda:'No Tiny, gere o token em Configurações › E-commerce › Integrações › API (Token da API) e cole aqui.'},
   ml:{nome:'Mercado Livre',oauth:true,campos:[['client_id','App ID (Client ID)'],['client_secret','Chave secreta (Client Secret)']],ajuda:'Crie um aplicativo em developers.mercadolivre.com.br com o link de retorno abaixo e permissão de leitura de vendas. Copie o App ID e a chave secreta para cá.'},
   sp:{nome:'Shopee',oauth:true,campos:[]},
+  mg:{nome:'Magalu',oauth:true,campos:[]},
   nv:{nome:'Nuvemshop',oauth:true,campos:[]},
   woo:{nome:'WooCommerce',oauth:false,campos:[['url','Endereço da loja'],['consumer_key','Chave do consumidor (ck_)'],['consumer_secret','Segredo do consumidor (cs_)']],ajuda:'No WordPress da loja, abra WooCommerce › Configurações › Avançado › API REST e crie uma chave com permissão de leitura. Copie os dois códigos para cá.'}
 };
@@ -3470,7 +3471,7 @@ function cxBuscar(id,auto){
 function cxCard(id,proprio){
   var d=CX[id];if(!d)return '';
   var tit='<div class="top"><b>Conexão direta</b>';
-  if(!NV)return '<div class="cxbox">'+tit+'</div><p class="hint">Liga a sua conta do '+esc(d.nome)+' ao Skannio e os pedidos entram sozinhos. Precisa da conta da loja no Skannio.</p><button class="btn sm" data-act="sub" data-view="int" data-id="n">Criar a conta da loja</button></div>';
+  if(!NV)return '<div class="cxbox">'+tit+'</div><p class="hint">Liga a sua conta '+esc(d.nome)+' ao Skannio e os pedidos entram sozinhos. Precisa da conta da loja no Skannio.</p><button class="btn sm" data-act="sub" data-view="int" data-id="n">Criar a conta da loja</button></div>';
   if(!cx.carregado){cxCarregar();return '<div class="cxbox">'+tit+'</div><p class="hint">Carregando…</p></div>';}
   var st=cx.st[id]||{status:'pendente'},adm=me&&me.perfil==='admin',op=st.opcoes||{},con=st.status==='conectado';
   var facil=d.oauth&&cx.app&&cx.app[id]&&!op.proprio;
@@ -3487,8 +3488,8 @@ function cxCard(id,proprio){
   }else if(!con&&!st.tem_chaves&&!adm){
     h+='<p class="hint">Peça ao administrador da loja para conectar.</p>';
   }else if(!con&&d.oauth&&adm){
-    h+=(facil?'<p class="hint">Abre a página do '+esc(d.nome)+': entre com o seu login de lá e toque em Autorizar. O Skannio só lê os pedidos.</p>':'')
-     +'<div class="acts"><button class="btn sm pri" data-act="cx-aut" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>Conectar com o '+esc(d.nome)+'</button>'
+    h+=(facil?'<p class="hint">Abre a página '+esc(d.nome)+': entre com o login da loja e toque em Autorizar. O Skannio só lê os pedidos.</p>':'')
+     +'<div class="acts"><button class="btn sm pri" data-act="cx-aut" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>Conectar '+esc(d.nome)+'</button>'
      +(d.campos.length?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">'+(facil?'Usar aplicativo próprio':'Alterar chaves')+'</button>':'')+(st.tem_chaves?sair:'')+'</div>';
   }
   if(con||(!d.oauth&&st.tem_chaves&&!ed)){
