@@ -54,6 +54,12 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
       await a.click('.ig:has-text("WooCommerce")'); for (const [k, v] of [['url', 'https://loja.exemplo'], ['consumer_key', 'ck_1'], ['consumer_secret', 'cs_1']]) await a.fill(`[data-cx=woo][data-k=${k}]`, v); await a.click('[data-act=cx-salvar]'); await a.waitForSelector('[data-act=cx-buscar][data-id=woo]');
       await a.click('[data-act=ig-x]'); await a.click('[data-act=ig-f][data-v=""]'); assert.match(await a.textContent('#iglista'), /^Em uso.*?WooCommerce.*?Conectado/); await a.unroute('**/rest/v1/conexoes*'); await a.unroute('**/functions/v1/conectores');
     });
+    await passo('vínculo de produto chega e sai no outro aparelho', async () => {
+      const vinc = async () => (await est(b)).products.find(x => x.sku === 'V1').vinc;
+      await importa(a, 'pedido;canal;codigo;sku;produto;quantidade\nVC1;Magalu;ZZ000009;AN-9;Vaso do canal;1'); await vai(a, 'int', 'v'); await a.fill('.vcl input', 'V1 · Vaso'); await a.click('[data-act=ig-vc]'); await sinc(a, b); assert.deepEqual(await vinc(), ['AN-9']); assert.equal((await est(b)).orders.find(o => o.id === 'VC1').itens[0].sku, 'V1');
+      await vai(b, 'int', 'v'); await b.click('[data-act=ig-vx]'); await sinc(b, a); assert.equal((await est(a)).products.find(x => x.sku === 'V1').vinc, undefined);
+      await vai(a, 'pedidos', 'l'); await a.evaluate(() => { for (const x of ['ped-canc', 'ped-canc-do']) { const e = document.createElement('button'); e.dataset.act = x; e.dataset.id = 'VC1'; document.body.append(e); e.click(); e.remove(); } }); await a.click('#painel [data-act=painel-x]'); await sinc(a, b);
+    });
     await passo('dois aparelhos vendem o mesmo item e o saldo bate', async () => {
       await vende(a, '7890000000011', 4); await vende(b, '7890000000011', 5); await sinc(a, b, a, g);
       for (const p of [a, b, g]) assert.equal(await saldo(p, 'V1'), 31);
