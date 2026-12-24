@@ -1,8 +1,8 @@
 // Testa a função "conectores" com o Supabase e os canais imitados. Rode com: npm run test:conectores
 type R = Record<string, any>;
 const segredos: R = {}, conex: R = {}, estados: R = {}, chamadas: [string, RequestInit | undefined][] = [];
-const env: R = { SUPABASE_URL: "https://sb.exemplo", SUPABASE_SERVICE_ROLE_KEY: "sr", SHOPEE_PARTNER_ID: "123", SHOPEE_PARTNER_KEY: "chave", NUVEMSHOP_APP_ID: "9", NUVEMSHOP_CLIENT_SECRET: "x" };
-let papel = "admin", trata!: (r: Request) => Promise<Response>, spExp = 14400, wooSt = 200, plano: R | null = null;
+const env: R = { SUPABASE_URL: "https://sb.exemplo", SUPABASE_SERVICE_ROLE_KEY: "sr", SHOPEE_PARTNER_ID: "123", SHOPEE_PARTNER_KEY: "chave", MAGALU_CLIENT_ID: "mg", MAGALU_CLIENT_SECRET: "mgs", NUVEMSHOP_APP_ID: "9", NUVEMSHOP_CLIENT_SECRET: "x" };
+let papel = "admin", trata!: (r: Request) => Promise<Response>, spExp = 14400, wooSt = 200, mgSt = 200, plano: R | null = null;
 Deno.env.get = (k: string) => env[k];
 (Deno as any).serve = (f: any) => { trata = f; };
 (Deno as any).resolveDns = async (h: string, t: string) => t === "A" ? [h.startsWith("interna") ? "10.0.0.8" : "203.0.113.9"] : [];
@@ -39,6 +39,18 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
     if (p.endsWith("get_order_detail")) return J({ error: "", response: { order_list: q.get("order_sn_list")!.split(",").map((sn) => ({ order_sn: sn, shipping_carrier: "Shopee Xpress", fulfillment_flag: sn === "S3" ? "fulfilled_by_shopee" : "fulfilled_by_local_seller", item_list: [{ item_name: "Vaso", model_name: "Azul", item_sku: "V", model_sku: "V-AZ", model_quantity_purchased: 2 }] })) } });
     if (p.endsWith("get_tracking_number")) return J({ error: "", response: { tracking_number: q.get("order_sn") === "S4" ? "" : "BR" + q.get("order_sn") } });
   }
+  if (u.host === "id.magalu.com") {
+    const json = /json/.test(new Headers(o?.headers).get("content-type")!), c: R = json ? b : Object.fromEntries(new URLSearchParams(String(o?.body)));
+    igual([json, c.client_id, c.client_secret], [c.grant_type === "authorization_code", "mg", "mgs"]); if (json) bate(c.redirect_uri, /conectores\/callback$/); else igual(c.refresh_token, "g-r1");
+    return J({ access_token: json ? "g1" : "g2", refresh_token: json ? "g-r1" : "g-r2", expires_in: json ? 1 : 7200 });
+  }
+  if (u.host === "api.magalu.com") {
+    const q = u.searchParams, seller = { id: "1", name: "Casa MG" }, off = Number(q.get("_offset")); if (mgSt !== 200) return J({}, mgSt);
+    if (q.get("_limit") === "1") return J({ results: [{ seller }] });
+    igual(new Headers(o?.headers).get("authorization"), "Bearer g2"); const pac = (code: string, id = "magalu-entregas") => ({ code, seller, shipping: { provider: { id, name: "Magalu Entregas" } }, items: [{ quantity: 2, info: { sku: "V1", name: "Vaso" } }, { quantity: 1, info: { sku: "M1", name: "Manta" } }] });
+    if (q.get("status") === "approved") return J({ meta: { links: {} }, results: [pac("G9")] });
+    return J(off ? { meta: { links: {} }, results: [pac("G3", "fulfillment"), pac("G4")] } : { meta: { links: { next: "x" } }, results: [pac("G1"), pac("G2")] });
+  }
   if (p === "/apps/authorize/token") { igual(b.grant_type, "authorization_code"); return J({ access_token: "n1", token_type: "bearer", user_id: 55 }); }
   if (u.host === "api.nuvemshop.com.br") {
     const h = new Headers(o?.headers); if (!h.get("user-agent") || h.get("authorization") !== "Bearer n1") return J({}, 400);
@@ -59,7 +71,7 @@ const volta = async (q: string) => new URL((await trata(new Request("https://sb.
 const conecta = async (c: string, extra = "") => { const { j } = await chama({ acao: "autorizar", conector: c }); const e = Object.keys(estados).pop(); return { url: j.url as string, q: await volta(`code=abc&state=${e}${extra}`) }; };
 
 const casos: [string, () => Promise<void>][] = [
-  ["mostra só os canais liberados", async () => igual((await chama({ acao: "info" })).j.app, { bling: false, ml: false, sp: true, nv: true })],
+  ["mostra só os canais liberados", async () => igual((await chama({ acao: "info" })).j.app, { bling: false, ml: false, sp: true, mg: true, nv: true })],
   ["Shopee autoriza, renova o acesso e traz os pacotes prontos", async () => {
     spExp = 1; const c = await conecta("sp", "&shop_id=77"); bate(c.url, /^https:\/\/open\.shopee\.com\.br\/auth\?partner_id=123.*state=/); igual([c.q.get("cx"), conex.sp.conta], ["ok", "Casa SP"]);
     const { j } = await chama({ acao: "pedidos", conector: "sp", conhecidos: ["S2"] });
@@ -67,6 +79,12 @@ const casos: [string, () => Promise<void>][] = [
     igual([j.pulados, j.full, j.fora], [1, 1, 2]); igual(segredos.L1sp.refresh_token, "r2"); bate(JSON.stringify(j), /^(?!.*(t2|r2)).*$/);
   }],
   ["Shopee sem a loja na volta não conecta", async () => { igual((await conecta("sp")).q.get("cx"), "erro"); }],
+  ["Magalu autoriza, renova o acesso e traz só o que tem nota", async () => {
+    const c = await conecta("mg"), q = new URL(c.url).searchParams; igual([q.get("choose_tenants"), q.get("scope")], ["true", "open:order-order-seller:read open:order-delivery-seller:read"]); igual([c.q.get("cx"), conex.mg.conta], ["ok", "Casa MG"]);
+    const { j } = await chama({ acao: "pedidos", conector: "mg", conhecidos: ["G2"] });
+    igual(j.linhas.map((l: R) => [l.pedido, l.codigo, l.sku, l.qtd, l.canal]), [["G1", "G1", "V1", 2, "Magalu"], ["G1", "G1", "M1", 1, "Magalu"], ["G4", "G4", "V1", 2, "Magalu"], ["G4", "G4", "M1", 1, "Magalu"]]); igual([j.pulados, j.full, j.fora, j.restantes, segredos.L1mg.refresh_token], [1, 1, 1, 0, "g-r2"]);
+    mgSt = 403; const f = await conecta("mg"); igual(f.q.get("cx"), "erro"); bate(f.q.get("cxm"), /conta de empresa/); mgSt = 200; await chama({ acao: "desconectar", conector: "mg" });
+  }],
   ["Nuvemshop autoriza e ignora o que já saiu", async () => {
     const c = await conecta("nv"); bate(c.url, /nuvemshop\.com\.br\/apps\/9\/authorize\?state=/); igual(conex.nv.conta, "Loja NV");
     const { j } = await chama({ acao: "pedidos", conector: "nv", conhecidos: [], limite: 10 }); igual([j.linhas.length, j.fora, j.restantes, j.linhas[0].codigo, j.linhas[1].codigo, j.linhas[0].qtd], [10, 1, 39, "AA1BR", "102", 1]);
