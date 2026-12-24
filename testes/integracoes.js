@@ -2,6 +2,7 @@
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const RAIZ = path.join(__dirname, '..'), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' }, F = process.env.FOTOS;
 const vai = p => p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'nav'; b.dataset.v = 'int'; document.body.append(b); b.click(); b.remove(); });
+const vendas = (p, id) => p.evaluate(async id => { for (const { name } of await indexedDB.databases()) { const l = await new Promise(ok => { const r = indexedDB.open(name); r.onsuccess = () => { const d = r.result; if (!d.objectStoreNames.contains('vendas')) return ok(null); const q = d.transaction('vendas').objectStore('vendas').getAll(); q.onsuccess = () => { d.close(); ok(q.result); }; }; }); if (l) return l.filter(v => v.pedido === id).map(v => v.qtd); } }, id);
 (async () => {
   const srv = http.createServer((q, r) => { const f = path.join(RAIZ, path.normalize(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', MIME[path.extname(f)] || 'application/octet-stream'); r.end(fs.readFileSync(f)); }).listen(0);
   const base = `http://localhost:${srv.address().port}/`, browser = await chromium.launch(); let ruim = 0;
@@ -22,6 +23,22 @@ const vai = p => p.evaluate(() => { const b = document.createElement('button'); 
     await p.fill('#csv', 'pedido;codigo;produto;quantidade\nCB1;XYZ123456;Vaso;1'); await p.click('[data-act=imp-do]'); await p.click('[data-act=impm-ok]'); await p.click('[data-act=imp-ok]'); const o = await p.evaluate(() => JSON.parse(localStorage.getItem('expedicao.web.v1')).orders.find(x => x.id === 'CB1')); assert.equal(o.canal, 'Casas Bahia');
     await vai(p); await p.click('[data-act=ig-x]'); await p.fill('#igq', ''); assert.match(await p.textContent('#iglista'), /Em uso.*Casas Bahia/s);
     await p.fill('#igq', 'nada disso'); assert.match(await p.textContent('#iglista'), /Outra planilha/);
+  });
+  await caso('integrações à vista no menu de um computador comum', { width: 1366, height: 700 }, async p => { const c = await p.locator('#shell [data-act=nav][data-v=int]').first().boundingBox(); assert.ok(c.y + c.height < 700, 'escondida: ' + c.y); });
+  await caso('vincula o código do canal e acerta estoque, desfazer e próxima importação', { width: 390, height: 844 }, async p => {
+    const est = () => p.evaluate(() => JSON.parse(localStorage.getItem('expedicao.web.v1'))), clica = (a, d = {}) => p.evaluate(([a, d]) => { const b = document.createElement('button'); b.dataset.act = a; Object.assign(b.dataset, d); document.body.append(b); b.click(); b.remove(); }, [a, d]);
+    const importa = async t => { await p.click('[data-act=ig][data-id=csv]').catch(() => {}); await clica('go-import', { id: 'csv' }); await p.fill('#csv', t); await p.click('[data-act=imp-do]'); await p.click('[data-act=imp-ok]'); };
+    const p0 = (await est()).products.find(x => !x.kit && x.saldo > 20), sku = p0.sku;
+    await importa('pedido;canal;codigo;sku;produto;quantidade\nZ1;Magalu;ZZ000001;AN-9;Vaso "lindo";2\nZ2;Magalu;ZZ000002;AN-9;Vaso lindo;1\nZ3;Shopee;ZZ000003;;Sem código nenhum;1');
+    for (const v of ['1', '2']) { await clica('nav', { v: 'bip' }); await clica('stage', { v }); await p.fill('#scanIn', 'ZZ000001'); await p.press('#scanIn', 'Enter'); await p.waitForTimeout(250); }
+    let s = await est(); assert.equal(s.orders.find(o => o.id === 'Z1').etapa, 2); assert.equal(s.products.find(x => x.sku === sku).saldo, p0.saldo);
+    await clica('nav', { v: 'hoje' }); await p.click('.aten [data-v=int][data-s=v]'); assert.equal(await p.locator('[data-act=ig-vc]').count(), 2); await foto(p, 'vinculos');
+    await p.click('[data-act=ig-vc][data-id="AN-9"]'); assert.equal((await est()).products.find(x => x.sku === sku).vinc, undefined);
+    await p.fill('.vcl li:has([data-id="AN-9"]) input', sku + ' · ' + p0.nome); await p.click('[data-act=ig-vc][data-id="AN-9"]'); await p.waitForTimeout(500); s = await est();
+    assert.deepEqual(s.products.find(x => x.sku === sku).vinc, ['AN-9']); assert.equal(s.products.find(x => x.sku === sku).saldo, p0.saldo - 2); assert.equal(s.orders.find(o => o.id === 'Z2').itens[0].sku, sku); assert.deepEqual(await vendas(p, 'Z1'), [2]);
+    await clica('ped-volta', { id: 'Z1' }); await p.waitForTimeout(500); assert.equal((await est()).products.find(x => x.sku === sku).saldo, p0.saldo); assert.deepEqual(await vendas(p, 'Z1'), []); await clica('painel-x');
+    await importa('pedido;canal;codigo;sku;produto;quantidade\nZ4;Magalu;ZZ000004;an-9;Outro nome;1'); await p.waitForTimeout(500); assert.equal((await est()).orders.find(o => o.id === 'Z4').itens[0].sku, sku);
+    await clica('nav', { v: 'int' }); await clica('sub', { view: 'int', id: 'v' }); await foto(p, 'vinculados'); await p.click('[data-act=ig-vx]'); await p.waitForTimeout(500); s = await est(); assert.equal(s.products.find(x => x.sku === sku).vinc, undefined); assert.equal(s.orders.find(o => o.id === 'Z4').itens[0].sku, sku);
   });
   await browser.close(); srv.close(); console.log(ruim ? ruim + ' falha(s)' : 'Tudo certo'); process.exit(ruim ? 1 : 0);
 })();
