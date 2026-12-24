@@ -60,10 +60,24 @@
 
 <div class="tv" id="tv" hidden role="dialog" aria-label="Painel de TV da equipe">
   <div class="tv-top">
-    <div><p class="td" id="tvDate"></p><h2 class="disp">Expedição de hoje</h2></div>
-    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="clock" id="tvClock"></span><button data-act="tv-full">Tela cheia</button><button data-act="tv-close">Sair (Esc)</button></div>
+    <span class="tv-head" id="tvHead" aria-hidden="true"></span>
+    <div class="tv-tit"><h2 class="disp">Expedição de hoje</h2><p class="td" id="tvDate"></p></div>
+    <div class="tv-bt"><button data-act="tv-full">Tela cheia</button><button data-act="tv-close">Sair (Esc)</button></div>
+    <span class="clock" id="tvClock"></span>
   </div>
-  <div class="tv-body" id="tvBody"></div>
+  <div class="tv-body" id="tvBody">
+    <section class="tv-et">
+      <div class="tv-total" id="tvTot"></div>
+      <div class="tv-cb"><div class="hl" id="tvHl"></div><div class="tv-bars" id="tvBars" role="img"></div><div class="fx" id="tvFx"></div></div>
+      <div class="tv-cont" id="tvCont"></div>
+    </section>
+    <section class="tv-prox" id="tvProx"></section>
+    <div class="tv-grid" id="tvGrid"></div>
+    <div class="tv-est" aria-hidden="true">
+      <div class="tv-cx" id="tvCx"></div><div class="tv-robo" id="tvRobo"></div><div class="tv-feixe" id="tvFeixe"></div>
+      <div class="tv-cinta"><i></i></div>
+    </div>
+  </div>
   <div class="tv-msg" id="tvMsg" aria-live="polite"></div>
 </div>
 <div class="flash" id="flash" aria-hidden="true"></div>
