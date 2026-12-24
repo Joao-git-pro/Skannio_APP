@@ -43,6 +43,17 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
       cod = await a.textContent('.note .mono'); b = await aparelho(); g = await aparelho(); await entra(b, 'beto', cod, 'segredo1'); await entra(g, 'galo', cod, 'segredo1'); await sinc(b, g);
       assert.equal(await saldo(b, 'V1'), 40); assert.equal((await est(g)).orders[0].id, 'A1'); assert.match(await g.textContent('#view h1'), /Bipagem/);
     });
+    await passo('central só libera o canal que o servidor confirma', async () => {
+      const cx = {}, cab = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, J = (r, x) => r.fulfill({ status: 200, headers: cab, json: x });
+      await a.route('**/rest/v1/conexoes*', r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 200, headers: cab }) : J(r, Object.values(cx)));
+      await a.route('**/functions/v1/conectores', r => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cab }); const c = r.request().postDataJSON();
+        if (c.acao === 'info') return J(r, { app: { sp: true, nv: false, ml: false, bling: false } }); if (c.acao === 'desconectar') delete cx[c.conector]; if (c.acao === 'salvar') { assert.deepEqual(Object.keys(c.segredos).sort(), ['consumer_key', 'consumer_secret', 'url']); cx.woo = { conector: 'woo', status: 'conectado', conta: 'loja.exemplo', tem_chaves: true }; } return J(r, { ok: true }); });
+      cx.nv = { conector: 'nv', status: 'erro', erro: 'O acesso expirou.', tem_chaves: true }; await vai(a, 'int', 'c'); await a.click('[data-act=ig-f][data-v=dir]'); await a.waitForSelector('.ig:has-text("Shopee")');
+      assert.deepEqual((await a.locator('.ig b').allTextContents()).sort(), ['Nuvemshop', 'Shopee', 'Tiny / Olist', 'WooCommerce']); await a.click('.ig:has-text("Shopee")'); assert.ok(await a.isVisible('[data-act=cx-aut][data-id=sp]')); await a.click('[data-act=ig-x]');
+      await a.click('.ig:has-text("Nuvemshop")'); await a.click('[data-act=cx-desc]'); await a.click('[data-act=cx-desc-do]'); await a.waitForSelector('text=Falta o cadastro do aplicativo do Skannio na Nuvemshop'); await a.click('[data-act=ig-x]');
+      await a.click('.ig:has-text("WooCommerce")'); for (const [k, v] of [['url', 'https://loja.exemplo'], ['consumer_key', 'ck_1'], ['consumer_secret', 'cs_1']]) await a.fill(`[data-cx=woo][data-k=${k}]`, v); await a.click('[data-act=cx-salvar]'); await a.waitForSelector('[data-act=cx-buscar][data-id=woo]');
+      await a.click('[data-act=ig-x]'); await a.click('[data-act=ig-f][data-v=""]'); assert.match(await a.textContent('#iglista'), /^Em uso.*?WooCommerce.*?Conectado/); await a.unroute('**/rest/v1/conexoes*'); await a.unroute('**/functions/v1/conectores');
+    });
     await passo('dois aparelhos vendem o mesmo item e o saldo bate', async () => {
       await vende(a, '7890000000011', 4); await vende(b, '7890000000011', 5); await sinc(a, b, a, g);
       for (const p of [a, b, g]) assert.equal(await saldo(p, 'V1'), 31);
