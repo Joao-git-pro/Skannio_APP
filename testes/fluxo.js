@@ -182,6 +182,18 @@ caso('painel de TV cabe na tela', async p => {
     assert.ok(f[0] <= f[1] && f[2] <= f[3] + 1, n + ' gaiolas: ' + f); await p.keyboard.press('Escape');
   }
 }, { viewport: { width: 1280, height: 720 } });
+caso('painel de TV anuncia a gaiola completa', async p => {
+  const falta = (await p.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const j = JSON.parse(localStorage[k]); if (j.orders) return j.orders.filter(o => o.coleta === 'Correios' && o.etapa < 2).map(o => [o.codigo, o.etapa]); } catch (e) {} } }));
+  await etapa(p, 1); for (const [c, e] of falta) if (!e) await bipa(p, '#scanIn', c);
+  await etapa(p, 2);
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'tv'; document.body.append(b); b.click(); b.remove(); });
+  const antes = await p.textContent('#tvTot .n b'); assert.equal(await p.locator('.tv-msg.festa').count(), 0);
+  for (const [c] of falta) await p.evaluate(c => { const i = document.querySelector('#scanIn'); i.value = c; i.form.requestSubmit(); }, c);
+  assert.equal(+await p.textContent('#tvTot .n b'), +antes + falta.length);
+  assert.match(await p.textContent('.tv-msg.festa'), /Correios: gaiola completa/);
+  assert.match(await p.textContent('.tv-tile[data-g="Correios"]'), /Pronta/);
+  assert.equal(await p.textContent('#tvCx .cx .et b'), falta[falta.length - 1][0].slice(-6));
+});
 caso('perfis só abrem o que podem', async p => {
   await vai(p, 'users', 'n'); await p.fill('#nu_nome', 'Galo'); await p.fill('#nu_login', 'galo'); await p.fill('#nu_pw', 'segredo1'); await p.selectOption('#nu_perfil', 'galpao'); await p.click('[data-form=newuser] [type=submit]'); await p.waitForSelector('text=galo');
   await p.click('[data-act=logout]'); await p.fill('#l_user', 'galo'); await p.fill('#l_pw', 'segredo1'); await p.click('#l_btn'); await p.waitForSelector('#shell:not([hidden])');
