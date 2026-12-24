@@ -1,0 +1,42 @@
+/* Skannio — gestão comercial. Usa as cores e as formas do app.css. */
+.nav h6 button{display:flex;justify-content:space-between;align-items:center;width:100%;padding:4px 0;font:inherit;color:inherit;min-height:28px}
+.nav h6 button:hover{background:none;color:var(--ink)}
+.nav h6 i{width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:4px}
+.nav h6 button[aria-expanded="false"] i{transform:rotate(-45deg)}
+.bsc kbd{font:600 12px var(--mono);color:var(--muted);margin-left:6px}
+.xed{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.xed>.col{gap:16px}
+.xtot{position:sticky;top:16px}
+.xdl{margin:0;display:grid;gap:6px}
+.xdl div{display:flex;justify-content:space-between;gap:12px}
+.xdl dt{color:var(--muted)}
+.xdl dd{margin:0;font-weight:600;white-space:nowrap}
+.xdl .t{border-top:2px solid var(--ink);padding-top:8px;align-items:baseline}
+.xdl .t dt{color:var(--ink);font-weight:700}
+.xdl .t dd{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.xsit{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:2px solid var(--ink);border-radius:var(--r-lbl);overflow:hidden;margin-bottom:16px;background:var(--card)}
+.xsit button{background:none;border:0;border-left:2px solid var(--ink);padding:12px 14px;text-align:left;display:grid;gap:2px;min-width:0}
+.xsit button:first-child{border-left:0}
+.xsit button:hover{background:var(--soft)}
+.xsit button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink)}
+.xsit span{font-size:14px;font-weight:600}
+.xsit b{font-size:26px;font-weight:800;line-height:1.1}
+.xsit small{font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xform{display:grid;gap:14px}
+.x2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.x3{display:grid;grid-template-columns:2fr 64px 1.2fr;gap:12px}
+.xenv{display:grid;gap:10px;width:100%}
+.xped,.xbus{list-style:none;margin:0;padding:0}
+.xped li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);min-width:0}
+.xped li:first-child{border-top:0}
+.xped li>span{min-width:0;overflow-wrap:anywhere}
+.xbus button{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;border:0;border-radius:var(--r-ctl);padding:10px 8px;text-align:left;min-height:44px;align-items:center}
+.xbus button:hover,.xbus button:focus-visible{background:var(--soft)}
+.xbus b{font-weight:600;overflow-wrap:anywhere}
+.xbus .hint{text-align:right;overflow:hidden;text-overflow:ellipsis}
+.painel .pitens+.xdl{margin-top:10px}
+.painel a.btn{text-decoration:none}
+tr.xsub td{background:var(--soft)}
+@media (max-width:1100px){.xed{grid-template-columns:minmax(0,1fr)}.xtot{position:static}}
+@media (max-width:900px){.xsit{grid-template-columns:repeat(3,minmax(0,1fr))}.xsit button:nth-child(n+4){border-top:2px solid var(--ink)}.xsit button:nth-child(3n+1){border-left:0}.bsc kbd{display:none}.bar .bsc.btn{display:inline-flex;align-items:center}}
+@media (max-width:480px){.xsit button{padding:9px 10px}.xsit b{font-size:22px}.xsit span{font-size:13px}}
