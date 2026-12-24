@@ -675,38 +675,12 @@ function viewHist(){
    +found
    +(sel?'<h3 class="sec">Romaneio de '+fmtDate(sel.date)+'</h3><div class="acts" style="margin-bottom:12px"><button class="btn" data-act="copy-rom" data-key="'+sel.id+'">Copiar romaneio</button><button class="btn pri" data-act="rom-print" data-key="'+sel.id+'">Imprimir ou salvar PDF</button></div>'+romaneioHTML(sel.date,sel.orders,sel.ass):'');
 }
-var CONN=[
-  {g:'Entrada de pedidos',id:'csv',nome:'Planilha CSV / Excel',st:'Ativo',on:true,d:'Cole as linhas ou carregue um arquivo. Funciona com qualquer ERP que exporte planilha.'},
-  {g:'ERPs',id:'bling',nome:'Bling',st:'v1.0',d:'API oficial com autorização OAuth: o lojista autoriza uma vez e a chave fica no servidor.'},
-  {g:'ERPs',id:'tiny',nome:'Tiny / Olist',st:'v1.1',d:'Segundo ERP mais pedido nas conversas com lojistas. A confirmar nas entrevistas.'},
-  {g:'ERPs',id:'omie',nome:'Omie',st:'Avaliar',d:'Importação por planilha hoje. Integração direta depende da demanda.'},
-  {g:'Marketplaces e lojas',id:'ml',nome:'Mercado Livre',st:'v2.0',det:true,d:'Hoje o canal é reconhecido pelo código. A API direta exige credenciamento como parceiro.'},
-  {g:'Marketplaces e lojas',id:'sp',nome:'Shopee',st:'v2.0',det:true,d:'Hoje o canal é reconhecido pelo código. A API direta exige credenciamento como parceiro.'},
-  {g:'Marketplaces e lojas',id:'am',nome:'Amazon',st:'v2.0',det:true,d:'Hoje o canal é reconhecido pelo código. Integração direta depois do credenciamento.'},
-  {g:'Marketplaces e lojas',id:'mg',nome:'Magalu',st:'Avaliar',d:'Entra por planilha. Integração direta conforme a demanda.'},
-  {g:'Marketplaces e lojas',id:'tt',nome:'TikTok Shop',st:'Avaliar',d:'Entra por planilha. Integração direta conforme a demanda.'},
-  {g:'Marketplaces e lojas',id:'sh',nome:'Shein',st:'Avaliar',d:'Entra por planilha. Integração direta conforme a demanda.'},
-  {g:'Marketplaces e lojas',id:'nv',nome:'Nuvemshop (loja própria)',st:'Avaliar',d:'Entra por planilha ou rastreio dos Correios. Integração direta conforme a demanda.'}
-];
 function viewInt(){
   var s=cur('int','c'),body='';
   if(s==='n')body=NV?'<div class="card formcard"><h2 class="disp ct">'+esc(NV.lojaNome)+'</h2><p>Código da loja: <b class="mono">'+esc(NV.codigo)+'</b></p><p class="hint">Os dados ficam no servidor e aparecem em todos os aparelhos. Sem internet, a bipagem continua e sobe depois.</p><div class="acts"><button class="btn pri" data-act="nvsinc">Sincronizar agora</button><button class="btn" data-act="nav" data-v="users">Ver equipe</button></div>'
      +'<details class="ajuda"><summary>Apagar os dados da loja</summary><p>Apaga pedidos, produtos, vendas, devoluções, compras e contas em todos os aparelhos, sem volta. Os dias fechados ficam. Baixe uma cópia antes.</p><label class="field" style="margin:10px 0"><span>Digite APAGAR para confirmar</span><input id="zeraTxt" type="text" autocomplete="off"></label><button class="btn bad" data-act="nvzera">Apagar dados da loja</button></details></div>'
     :'<div class="card formcard"><h2 class="disp ct">Use em vários aparelhos</h2><p>Com a conta da loja, o que um aparelho bipa ou cadastra aparece nos outros em segundos, e cada pessoa entra com o próprio usuário. Sem internet, a bipagem continua e sobe depois.</p><p class="hint">Você pode levar os dados deste aparelho para a conta.</p>'+(sb?'<div class="acts"><button class="btn pri" data-act="nvconta" data-v="criar">Criar conta da loja</button><button class="btn" data-act="nvconta" data-v="entrar">Já tenho conta</button></div>':'<div class="alert">A biblioteca da nuvem não carregou. Recarregue a página com internet.</div>')+'</div>';
-  else if(s==='c'){
-    body=(ui.cxAviso?'<div class="alert'+(ui.cxAviso.ok?' ok':'')+'"><b>'+esc(ui.cxAviso.t)+'.</b> '+esc(ui.cxAviso.m)+'</div>':'')+'<div class="note"><b>Situação desta versão.</b> Todo sistema que exporta planilha já funciona: escolha a origem, carregue o CSV e o app reconhece as colunas. Bling, Tiny e Mercado Livre também conectam direto por API: o app busca os pedidos sozinho, e as chaves ficam guardadas no servidor, nunca neste aparelho. Nos outros, marque "Quero a conexão direta" para orientar o que vem depois.</div>';
-    ['Entrada de pedidos','ERPs','Marketplaces e lojas'].forEach(function(gn){
-      body+='<h3 class="sub sec">'+gn+'</h3><div class="grid">'+CONN.filter(function(c){return c.g===gn;}).map(function(c){
-        return '<article class="card cn"><div class="top"><h3 class="disp">'+esc(c.nome)+'</h3><span class="stp on">Planilha: ativo</span></div>'
-         +(c.on?'<p>'+esc(c.d)+'</p>':'<p>Exporte os pedidos do '+esc(c.nome)+' em Excel (.xlsx) ou CSV e carregue aqui. O app reconhece as colunas'+(c.g==='Marketplaces e lojas'?', ignora canceladas e Full, e manda cada pacote para a gaiola certa':'')+'.</p>'+(CX[c.id]?'':'<p class="hint">Conexão direta por API: '+esc(c.d)+'</p>')+'')
-         +(c.det?'<span class="chip" style="justify-self:start">Detecção por código ativa</span>':'')
-         +connInfo(c.id)
-         +'<div class="acts"><button class="btn sm pri" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(c.g==='Marketplaces e lojas'?'<button class="btn sm" data-act="go-etq">Importar etiquetas</button>':'')+(S.maps&&S.maps[c.id]?'<button class="btn sm" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div>'
-         +(CX[c.id]?cxCard(c.id):'')
-         +(c.on||CX[c.id]?'':'<label class="interest"><input type="checkbox" data-act="interest" data-id="'+c.id+'"'+(S.interest[c.id]?' checked':'')+'> Quero a conexão direta ('+esc(c.st)+')</label>')
-         +'</article>';
-      }).join('')+'</div>';
-    });
+  else if(s==='c'){body=IG.view();
   }else if(s==='p'){
     body='<p class="hint" style="margin-bottom:12px">O app reconhece o canal pelo formato do código bipado.</p><div class="tbl-wrap"><table style="min-width:420px"><thead><tr><th>Canal</th><th>Padrão do código</th></tr></thead><tbody>'+RULES.map(function(r){return '<tr><td>'+esc(r.canal)+'</td><td class="m">'+esc(r.desc)+'</td></tr>';}).join('')+'</tbody></table></div>';
   }else{
@@ -718,7 +692,7 @@ function viewInt(){
      +(ui.bkNovo?'<div class="confirm"><span>Trocar os dados atuais pela cópia? Ela tem '+ui.bkNovo.orders.length+' pedidos na lista, '+ui.bkNovo.history.length+' dias fechados e '+ui.bkNovo.products.length+' produtos.</span><button class="btn bad" data-act="bk-ok">Restaurar</button><button class="btn" data-act="bk-x">Cancelar</button></div>'
        :'<div class="acts"><button class="btn pri" data-act="bk-down">Baixar cópia</button>'+(NV?'':'<label class="btn" for="bkFile" style="cursor:pointer">Restaurar cópia</label>')+'<input id="bkFile" type="file" accept=".json,application/json" hidden></div>')+'</div>';
   }
-  return head('Integrações','Todo conector entrega o mesmo formato de pedido ao app. Por isso novos ERPs e marketplaces entram sem mudar a bipagem.')+subs('int',[['c','Conectores'],['n','Conta da loja'],['p','Padrões de código'],['d',NV?'Cópia de segurança':'Dados do aparelho']])+body;
+  return head('Integrações','Ligue os canais onde você vende. Os pedidos entram em Pacotes, prontos para bipar.')+subs('int',[['c','Canais'],['n','Conta da loja'],['p','Padrões de código'],['d',NV?'Cópia de segurança':'Dados do aparelho']])+body;
 }
 function bkBaixa(){
   var d={app:'skannio',v:1,em:Date.now(),dados:S};
@@ -3341,11 +3315,14 @@ new MutationObserver(function(){
 setInterval(function(){if(me&&ui.view==='hoje'&&!$('#painel').open)render();},60000);
 $('#painel').addEventListener('click',function(e){if(e.target===this)fechaPainel();});
 
-/* ---------- Conexão direta por API (Bling, Tiny, Mercado Livre) via função "conectores" na nuvem ---------- */
+/* ---------- Conexão direta por API via função "conectores" na nuvem ---------- */
 var CX={
   bling:{nome:'Bling',oauth:true,campos:[['client_id','Client ID'],['client_secret','Client Secret']],ajuda:'No Bling, crie um aplicativo em Central de extensões › Área do integrador, com o escopo de pedidos de venda. Copie o Client ID e o Client Secret para cá e use o link de retorno abaixo.'},
   tiny:{nome:'Tiny / Olist',oauth:false,campos:[['token','Token da API']],ajuda:'No Tiny, gere o token em Configurações › E-commerce › Integrações › API (Token da API) e cole aqui.'},
-  ml:{nome:'Mercado Livre',oauth:true,campos:[['client_id','App ID (Client ID)'],['client_secret','Chave secreta (Client Secret)']],ajuda:'Crie um aplicativo em developers.mercadolivre.com.br com o link de retorno abaixo e permissão de leitura de vendas. Copie o App ID e a chave secreta para cá.'}
+  ml:{nome:'Mercado Livre',oauth:true,campos:[['client_id','App ID (Client ID)'],['client_secret','Chave secreta (Client Secret)']],ajuda:'Crie um aplicativo em developers.mercadolivre.com.br com o link de retorno abaixo e permissão de leitura de vendas. Copie o App ID e a chave secreta para cá.'},
+  sp:{nome:'Shopee',oauth:true,campos:[]},
+  nv:{nome:'Nuvemshop',oauth:true,campos:[]},
+  woo:{nome:'WooCommerce',oauth:false,campos:[['url','Endereço da loja'],['consumer_key','Chave do consumidor (ck_)'],['consumer_secret','Segredo do consumidor (cs_)']],ajuda:'No WordPress da loja, abra WooCommerce › Configurações › Avançado › API REST e crie uma chave com permissão de leitura. Copie os dois códigos para cá.'}
 };
 var CX_CB=NV_URL+'/functions/v1/conectores/callback';
 var cx={st:{},carregado:false,busy:'',carregando:false};
@@ -3353,7 +3330,7 @@ function cxPronto(){return !!NV;}
 function cxCarregar(){
   if(!cxPronto()||cx.carregando)return;cx.carregando=true;if(!cx.app)cxInfo();
   nvCli().then(function(c){return c.from('conexoes').select('conector,status,conta,opcoes,tem_chaves,ultima_sync,erro').eq('loja_id',NV.loja);})
-   .then(function(r){cx.carregando=false;if(r&&!r.error){cx.st={};(r.data||[]).forEach(function(x){cx.st[x.conector]=x;});cx.carregado=true;if(ui.view==='int')render();}},function(){cx.carregando=false;});
+   .then(function(r){cx.carregando=false;if(r&&!r.error){cx.st={};(r.data||[]).forEach(function(x){cx.st[x.conector]=x;});cx.carregado=true;cxTela();}},function(){cx.carregando=false;});
 }
 function cxChamar(corpo){
   return nvCli().then(function(c){return c.functions.invoke('conectores',{body:Object.assign({loja:NV.loja},corpo)});}).then(function(r){
@@ -3388,34 +3365,35 @@ function cxBuscar(id,auto){
     ui.impMap=d;ui.view='pedidos';ui.sub.pedidos='imp';ui.impSrc=id;impAplicar();cxCarregar();
   },function(e){cx.busy='';if(!auto){toast(e.message);render();}cxCarregar();});
 }
-function cxCard(id){
+function cxCard(id,proprio){
   var d=CX[id];if(!d)return '';
   var tit='<div class="top"><b>Conexão direta</b>';
   if(!NV)return '<div class="cxbox">'+tit+'</div><p class="hint">Liga a sua conta do '+esc(d.nome)+' ao Skannio e os pedidos entram sozinhos. Precisa da conta da loja no Skannio.</p><button class="btn sm" data-act="sub" data-view="int" data-id="n">Criar a conta da loja</button></div>';
   if(!cx.carregado){cxCarregar();return '<div class="cxbox">'+tit+'</div><p class="hint">Carregando…</p></div>';}
   var st=cx.st[id]||{status:'pendente'},adm=me&&me.perfil==='admin',op=st.opcoes||{},con=st.status==='conectado';
   var facil=d.oauth&&cx.app&&cx.app[id]&&!op.proprio;
-  var ed=adm&&(ui.cxEd===id||(!facil&&!st.tem_chaves&&ui.cxEd!=='-'+id));
+  var ed=adm&&d.campos.length&&(ui.cxEd===id||(!facil&&!st.tem_chaves&&(proprio||!d.oauth)&&ui.cxEd!=='-'+id));
   var chip=con?'<span class="stp on">Conectado'+(st.conta?': '+esc(st.conta):'')+'</span>':st.status==='erro'?'<span class="stp err">Com erro</span>':'<span class="stp">Não conectado</span>';
   var h='<div class="cxbox">'+tit+chip+'</div>';
   if(st.status==='erro'&&st.erro)h+='<p class="hint err-t">'+esc(st.erro)+'</p>';
   if(st.ultima_sync)h+='<p class="hint">Última busca: '+fmtTs(Date.parse(st.ultima_sync))+' às '+hhmm(Date.parse(st.ultima_sync))+'.</p>';
+  var sair=ui.confirm==='cx:'+id?'<button class="btn sm bad" data-act="cx-desc-do" data-id="'+id+'">Desconectar mesmo</button>':'<button class="btn sm" data-act="cx-desc" data-id="'+id+'">Desconectar</button>';
   if(ed){
     h+='<p class="hint">'+esc(d.ajuda)+'</p>'+(d.oauth?'<div class="cxcbw"><span class="hint">Link de retorno</span><code class="mono cxcb">'+esc(CX_CB)+'</code><button class="btn sm" data-act="cx-cb">Copiar link</button></div>':'')
-     +d.campos.map(function(f){return '<label class="field"><span>'+f[1]+'</span><input type="password" autocomplete="off" data-cx="'+id+'" data-k="'+f[0]+'" placeholder="'+(st.tem_chaves&&!d.oauth?'Salvo. Deixe em branco para manter':'')+'"></label>';}).join('')
+     +d.campos.map(function(f){return '<label class="field"><span>'+f[1]+'</span><input type="'+(f[0]==='url'?'url':'password')+'" autocomplete="off" data-cx="'+id+'" data-k="'+f[0]+'" placeholder="'+(st.tem_chaves&&!d.oauth?'Salvo. Deixe em branco para manter':'')+'"></label>';}).join('')
      +'<div class="acts"><button class="btn sm pri" data-act="cx-salvar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(d.oauth?'Salvar':'Salvar e testar')+'</button>'+(st.tem_chaves||facil?'<button class="btn sm" data-act="cx-ed-x" data-id="'+id+'">Fechar</button>':'')+'</div>';
   }else if(!con&&!st.tem_chaves&&!adm){
     h+='<p class="hint">Peça ao administrador da loja para conectar.</p>';
   }else if(!con&&d.oauth&&adm){
     h+=(facil?'<p class="hint">Abre a página do '+esc(d.nome)+': entre com o seu login de lá e toque em Autorizar. O Skannio só lê os pedidos.</p>':'')
      +'<div class="acts"><button class="btn sm pri" data-act="cx-aut" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>Conectar com o '+esc(d.nome)+'</button>'
-     +'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">'+(facil?'Usar aplicativo próprio':'Alterar chaves')+'</button></div>';
+     +(d.campos.length?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">'+(facil?'Usar aplicativo próprio':'Alterar chaves')+'</button>':'')+(st.tem_chaves?sair:'')+'</div>';
   }
   if(con||(!d.oauth&&st.tem_chaves&&!ed)){
     h+='<div class="acts">'
      +'<button class="btn sm pri" data-act="cx-buscar" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(cx.busy===id?'Buscando…':'Buscar pedidos agora')+'</button>'
-     +(adm&&!d.oauth?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">Alterar token</button>':'')
-     +(adm?(ui.confirm==='cx:'+id?'<button class="btn sm bad" data-act="cx-desc-do" data-id="'+id+'">Desconectar mesmo</button>':'<button class="btn sm" data-act="cx-desc" data-id="'+id+'">Desconectar</button>'):'')
+     +(adm&&!d.oauth?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">Alterar chaves</button>':'')
+     +(adm?sair:'')
      +'</div>';
     if(con)h+='<label class="interest"><input type="checkbox" data-cxauto="'+id+'"'+(S.cxAuto&&S.cxAuto[id]?' checked':'')+'> Buscar sozinho a cada 15 min neste aparelho</label>';
   }
@@ -3441,7 +3419,7 @@ function cxSalvar(id){
   if(!st.tem_chaves&&CX[id].campos.some(function(f){return !seg[f[0]];})){toast('Preencha '+CX[id].campos.map(function(f){return f[1];}).join(' e ')+'.');return;}
   cx.busy=id;render();
   cxChamar({acao:'salvar',conector:id,segredos:seg,opcoes:id==='bling'?op:undefined}).then(function(r){
-    cx.busy='';ui.cxEd='-'+id;toast(id==='tiny'?'Tiny conectado.':'Chaves salvas. Agora toque em Conectar com o '+CX[id].nome+'.');cx.carregado=false;cxCarregar();render();
+    cx.busy='';ui.cxEd='-'+id;toast(!CX[id].oauth?CX[id].nome+' conectado.':'Chaves salvas. Agora toque em Conectar com o '+CX[id].nome+'.');cx.carregado=false;cxCarregar();render();
   },function(e){cx.busy='';toast(e.message);cx.carregado=false;cxCarregar();render();});
 }
 function cxAutorizar(id,w){
@@ -3451,9 +3429,11 @@ function cxAutorizar(id,w){
     toast('Entre com o seu login do '+CX[id].nome+' na janela que abriu e autorize.');cx.carregado=false;cxCarregar();
   },function(e){if(w&&!w.closed)w.close();toast(e.message);});
 }
+/* Só atualiza a tela sozinho se ninguém estiver digitando nela. */
+function cxTela(){var f=document.activeElement;if(ui.view==='int'&&!(f&&$('#view').contains(f)&&/^(INPUT|TEXTAREA)$/.test(f.tagName)))render();}
 function cxInfo(){
   if(cx.app)return Promise.resolve(cx.app);
-  return cxChamar({acao:'info'}).then(function(r){cx.app=r.app||{};if(ui.view==='int')render();return cx.app;},function(){cx.app={};return cx.app;});
+  return cxChamar({acao:'info'}).then(function(r){cx.app=r.app||{};cxTela();return cx.app;},function(){cx.app={};return cx.app;});
 }
 window.addEventListener('message',function(e){if(e.data&&e.data.skannio==='conexao'){cx.carregado=false;cxCarregar();if(e.data.info){ui.cxAviso=e.data.info;toast(e.data.info.t+'. '+e.data.info.m);if(ui.view==='int')render();}}});
 (function(){
@@ -3462,7 +3442,7 @@ window.addEventListener('message',function(e){if(e.data&&e.data.skannio==='conex
   var info={ok:q.get('cx')==='ok',t:q.get('cxt')||'',m:q.get('cxm')||''};
   try{history.replaceState(null,'',location.pathname);}catch(x){}
   if(window.opener){try{window.opener.postMessage({skannio:'conexao',info:info},'*');}catch(x){}setTimeout(function(){try{window.close();}catch(x){}},400);}
-  ui.cxAviso=info;ui.view='int';ui.sub.int='c';
+  ui.cxAviso=info;ui.view='int';ui.sub.int='c';ui.ig=q.get('cxc')||'';
   setTimeout(function(){if(me)toast(info.t+'. '+info.m);},1500);
 })();
 window.addEventListener('focus',function(){if(ui.view==='int'&&cxPronto()){cx.carregado=false;cxCarregar();}});
@@ -3472,6 +3452,10 @@ setInterval(function(){
     S.cxUlt=S.cxUlt||{};if(Date.now()-(S.cxUlt[id]||0)<15*60000)return;S.cxUlt[id]=Date.now();cxBuscar(id,true);});
 },60000);
 document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var k=t.getAttribute('data-cxauto');if(k){S.cxAuto=S.cxAuto||{};S.cxAuto[k]=t.checked;S.cxUlt=S.cxUlt||{};S.cxUlt[k]=t.checked?0:Date.now();save();toast(t.checked?'Vai buscar pedidos do '+CX[k].nome+' a cada 15 min enquanto o app estiver aberto.':'Busca automática desligada.');}});
+
+/* ---------- Central de integrações (js/integracoes.js) ---------- */
+var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxCarregar:cxCarregar,connInfo:connInfo});
+IG.LISTA.forEach(function(c){if(c.g!=='log'&&!IMP_ORIG[c.id])IMP_ORIG[c.id]=c.canal?{nome:c.nome,canal:c.canal}:{nome:c.nome};});
 
 /* ---------- Gestão comercial (js/gestao.js) ---------- */
 var GS=window.SkannioGestao({
