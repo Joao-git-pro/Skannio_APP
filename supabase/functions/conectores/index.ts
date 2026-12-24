@@ -1,4 +1,4 @@
-// Skannio — função "conectores": guarda as chaves das APIs e busca pedidos no Bling, no Tiny, no Mercado Livre, na Shopee, na Nuvemshop e no WooCommerce.
+// Skannio — função "conectores": guarda as chaves das APIs e busca pedidos no Bling, no Tiny, no Mercado Livre, na Shopee, na Magalu, na Nuvemshop e no WooCommerce.
 // As chaves nunca voltam para o navegador. O app só recebe a lista de pedidos já no formato do Skannio.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -18,9 +18,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
 };
-const CONECTORES = ["bling", "tiny", "ml", "sp", "nv", "woo"] as const;
+const CONECTORES = ["bling", "tiny", "ml", "sp", "mg", "nv", "woo"] as const;
 type Conector = typeof CONECTORES[number];
-const NOMES: Record<Conector, string> = { bling: "Bling", tiny: "Tiny", ml: "Mercado Livre", sp: "Shopee", nv: "Nuvemshop", woo: "WooCommerce" };
+const NOMES: Record<Conector, string> = { bling: "Bling", tiny: "Tiny", ml: "Mercado Livre", sp: "Shopee", mg: "Magalu", nv: "Nuvemshop", woo: "WooCommerce" };
 // Nestes, a loja cola a chave dela. Nos outros, ela autoriza no site do canal.
 const COM_CHAVE: Conector[] = ["tiny", "woo"];
 type Linha = { pedido: string; codigo: string; produto: string; sku: string; qtd: number; canal: string; coleta: string; rastreio: string; status: string };
@@ -58,7 +58,7 @@ async function lerOpcoes(loja: string, c: Conector): Promise<Record<string, unkn
 /* ---------------- Tokens OAuth ---------------- */
 function basic(id: string, secret: string) { return "Basic " + btoa(`${id}:${secret}`); }
 // Aplicativo do próprio Skannio (secrets da função). Uma loja pode usar um aplicativo próprio, se salvar as chaves.
-const APP_ENV: Record<string, [string, string]> = { bling: ["BLING_CLIENT_ID", "BLING_CLIENT_SECRET"], ml: ["ML_CLIENT_ID", "ML_CLIENT_SECRET"], sp: ["SHOPEE_PARTNER_ID", "SHOPEE_PARTNER_KEY"], nv: ["NUVEMSHOP_APP_ID", "NUVEMSHOP_CLIENT_SECRET"] };
+const APP_ENV: Record<string, [string, string]> = { bling: ["BLING_CLIENT_ID", "BLING_CLIENT_SECRET"], ml: ["ML_CLIENT_ID", "ML_CLIENT_SECRET"], sp: ["SHOPEE_PARTNER_ID", "SHOPEE_PARTNER_KEY"], mg: ["MAGALU_CLIENT_ID", "MAGALU_CLIENT_SECRET"], nv: ["NUVEMSHOP_APP_ID", "NUVEMSHOP_CLIENT_SECRET"] };
 function app(c: string, s: Segredos) {
   const id = txt(s.client_id) || txt(Deno.env.get(APP_ENV[c]?.[0] ?? "")), secret = txt(s.client_id) ? txt(s.client_secret) : txt(Deno.env.get(APP_ENV[c]?.[1] ?? ""));
   return { id, secret };
@@ -100,6 +100,15 @@ async function spToken(caminho: string, corpo: Record<string, unknown>) {
   if (!r.ok || !j.access_token) throw new Falha("A Shopee recusou a autorização: " + (j?.message || j?.error || r.status));
   return { access_token: j.access_token, refresh_token: j.refresh_token, expira: Date.now() + (Number(j.expire_in) || 14400) * 1000 };
 }
+/* Magalu: o código é trocado com JSON e a renovação vai como formulário, como pede a documentação do ID Magalu. */
+const MG_ESCOPOS = "open:order-order-seller:read open:order-delivery-seller:read";
+async function mgToken(form: Record<string, string>) {
+  const ap = app("mg", {}), corpo = { ...form, client_id: ap.id, client_secret: ap.secret }, renova = form.grant_type === "refresh_token";
+  const r = await fetch("https://id.magalu.com/oauth/token", { method: "POST", headers: { "Content-Type": renova ? "application/x-www-form-urlencoded" : "application/json", Accept: "application/json" }, body: renova ? new URLSearchParams(corpo) : JSON.stringify(corpo) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Falha("A Magalu recusou a autorização: " + (j?.error_description || j?.error || r.status));
+  return { access_token: j.access_token, refresh_token: j.refresh_token ?? form.refresh_token, expira: Date.now() + (Number(j.expires_in) || 7200) * 1000 };
+}
 async function nvToken(code: string) {
   const ap = app("nv", {});
   const r = await fetch("https://www.tiendanube.com/apps/authorize/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: ap.id, client_secret: ap.secret, grant_type: "authorization_code", code }) });
@@ -115,6 +124,8 @@ async function tokenValido(loja: string, c: Conector, s: Segredos): Promise<stri
     ? await blingToken({ grant_type: "refresh_token", refresh_token: txt(s.refresh_token) }, s)
     : c === "sp"
     ? await spToken("/auth/access_token/get", { refresh_token: txt(s.refresh_token), shop_id: Number(s.sp_loja) })
+    : c === "mg"
+    ? await mgToken({ grant_type: "refresh_token", refresh_token: txt(s.refresh_token) })
     : await mlToken({ grant_type: "refresh_token", refresh_token: txt(s.refresh_token) }, s);
   Object.assign(s, novo);
   await gravarSegredos(loja, c, s);
@@ -322,6 +333,43 @@ async function spPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
   return { linhas, pulados, restantes: ids.length - agora.length, full, fora };
 }
 
+/* ---------------- Magalu ---------------- */
+async function mgGet(tk: string, caminho: string) {
+  for (let t = 0; t < 3; t++) {
+    const r = await fetch("https://api.magalu.com/seller/v1" + caminho, { headers: { Authorization: "Bearer " + tk, Accept: "application/json" } });
+    if (r.status === 429) { await dormir(1500); continue; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Falha("Magalu: " + (r.status === 401 ? "a autorização foi cancelada. Conecte de novo." : r.status === 403 ? "a conta não liberou a leitura de pedidos. Conecte com a conta de empresa da loja." : txt(j?.message) || "erro " + r.status));
+    return j;
+  }
+  throw new Falha("Magalu: muitas consultas seguidas. Tente de novo em um minuto.");
+}
+async function mgPedidos(loja: string, s: Segredos, op: Record<string, unknown>, conhecidos: Set<string>, limite: number) {
+  const tk = await tokenValido(loja, "mg", s), desde = encodeURIComponent(hojeMenos(Number(op.dias) || 15).toISOString());
+  const linhas: Linha[] = [];
+  let pulados = 0, full = 0, fora = 0, feitos = 0, restantes = 0;
+  // A etiqueta só sai depois da nota: "invoiced" é o que está pronto para bipar, "approved" ainda espera a nota.
+  for (const st of ["invoiced", "approved"]) {
+    for (let off = 0, p = 0; p < 20; p++) {
+      const j = await mgGet(tk, `/deliveries?status=${st}&purchased_at__gte=${desde}&_sort=purchased_at:desc&_limit=50&_offset=${off}`);
+      const d = Array.isArray(j?.results) ? j.results : [];
+      for (const e of d) {
+        // Um pedido pode sair em várias entregas, e cada entrega é um pacote.
+        const ped = txt(e.code) || txt(e.id);
+        if (conhecidos.has(ped)) { pulados++; continue; }
+        if (/fulfillment/i.test(JSON.stringify(e?.shipping?.provider ?? ""))) { full++; continue; }
+        if (st === "approved") { fora++; continue; }
+        if (feitos >= limite) { restantes++; continue; }
+        feitos++;
+        for (const it of e.items ?? []) linhas.push({ pedido: ped, codigo: ped, produto: txt(it?.info?.name), sku: txt(it?.info?.sku), qtd: Number(it?.quantity) || 1, canal: "Magalu", coleta: txt(e?.shipping?.provider?.name), rastreio: "", status: "pronto para enviar" });
+      }
+      off += d.length;
+      if (!d.length || !j?.meta?.links?.next) break;
+    }
+  }
+  return { linhas, pulados, restantes, full, fora };
+}
+
 /* ---------------- Nuvemshop ---------------- */
 async function nvGet(s: Segredos, caminho: string) {
   for (let t = 0; t < 3; t++) {
@@ -405,6 +453,7 @@ async function buscar(loja: string, c: Conector, conhecidos: Set<string>, limite
   if (c === "bling") return await blingPedidos(loja, s, op, conhecidos, limite);
   if (c === "tiny") return await tinyPedidos(s, op, conhecidos, limite);
   if (c === "sp") return await spPedidos(loja, s, op, conhecidos, limite);
+  if (c === "mg") return await mgPedidos(loja, s, op, conhecidos, limite);
   if (c === "nv") return await nvPedidos(s, op, conhecidos, limite);
   if (c === "woo") return await wooPedidos(s, op, conhecidos, limite);
   return await mlPedidos(loja, s, op, conhecidos, limite);
@@ -434,6 +483,10 @@ async function callback(u: URL) {
       if (!/^\d+$/.test(shop)) throw new Falha("A Shopee não informou a loja. Autorize com a conta principal da loja.");
       Object.assign(s, await spToken("/auth/token/get", { code, shop_id: Number(shop) }), { sp_loja: shop });
       try { const j = await fetch(await spUrl("/shop/get_shop_info", {}, txt(s.access_token), shop)).then((r) => r.json()); conta = txt(j?.shop_name); } catch { conta = ""; }
+    } else if (c === "mg") {
+      Object.assign(s, await mgToken({ grant_type: "authorization_code", code, redirect_uri: CALLBACK }));
+      // Uma leitura de teste: se a pessoa entrou com a conta pessoal, a Magalu recusa aqui e não na primeira busca.
+      conta = txt((await mgGet(txt(s.access_token), "/deliveries?_limit=1"))?.results?.[0]?.seller?.name);
     } else if (c === "nv") {
       Object.assign(s, await nvToken(code));
       try { const j = await nvGet(s, "/store"); conta = txt(j?.name?.pt ?? Object.values(j?.name ?? {})[0]); } catch { conta = ""; }
@@ -466,7 +519,7 @@ async function conferePlano(loja: string, c: Conector, canalNovo: boolean) {
 }
 
 /* ---------------- Ações do app ---------------- */
-const CHAVES: Record<Conector, string[]> = { bling: ["client_id", "client_secret"], tiny: ["token"], ml: ["client_id", "client_secret"], sp: [], nv: [], woo: ["url", "consumer_key", "consumer_secret"] };
+const CHAVES: Record<Conector, string[]> = { bling: ["client_id", "client_secret"], tiny: ["token"], ml: ["client_id", "client_secret"], sp: [], mg: [], nv: [], woo: ["url", "consumer_key", "consumer_secret"] };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -529,6 +582,8 @@ Deno.serve(async (req) => {
         ? `https://www.bling.com.br/Api/v3/oauth/authorize?response_type=code&client_id=${encodeURIComponent(ap.id)}&state=${estado}`
         : c === "sp"
         ? "https://open.shopee.com.br/auth?" + new URLSearchParams({ partner_id: ap.id, auth_type: "seller", redirect_uri: CALLBACK, response_type: "code", state: estado })
+        : c === "mg"
+        ? "https://id.magalu.com/login?" + new URLSearchParams({ client_id: ap.id, redirect_uri: CALLBACK, scope: MG_ESCOPOS, response_type: "code", choose_tenants: "true", state: estado })
         : c === "nv"
         ? `https://www.nuvemshop.com.br/apps/${encodeURIComponent(ap.id)}/authorize?state=${estado}`
         : `https://auth.mercadolivre.com.br/authorization?response_type=code&client_id=${encodeURIComponent(ap.id)}&redirect_uri=${encodeURIComponent(CALLBACK)}&state=${estado}`;
