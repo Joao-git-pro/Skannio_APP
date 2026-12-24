@@ -403,6 +403,7 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
 .foco .bip{grid-template-columns:minmax(0,1fr)}
 .foco .res{min-height:44vh}
 .foco .res .t{font-size:clamp(34px,8vw,88px)}.foco .res .big{font-size:clamp(22px,4.4vw,48px)}
+.lks{display:flex;flex-wrap:wrap;gap:4px 20px}.lks .lk{font-size:15px}
 /* Mascote */
 .astro{display:block;width:100%;height:auto;overflow:visible}
 .astro .fl{animation:aFloat 6s ease-in-out infinite;transform-origin:150px 150px}
@@ -497,7 +498,7 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
   <aside class="side">
     <div class="brand"><span class="hd" id="mk2" aria-hidden="true"></span><b>Skannio</b></div>
     <nav class="nav" id="nav" aria-label="Menu principal"></nav>
-    <div class="sidefoot">Os dados ficam salvos neste aparelho.</div>
+    <div class="sidefoot" id="sidefoot"></div>
   </aside>
   <div class="content">
     <div class="bar">
@@ -528,10 +529,11 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
 <div id="printArea" aria-hidden="true"></div>
 <style id="pageStyle"></style>
 
+<script src="vendor/supabase-2.121.0.js"></script>
 <script>
 (function(){
 'use strict';
-var KEY='expedicao.web.v1',UKEY='expedicao.users.v1',SKEY='expedicao.sessao.v1';
+var KEY='expedicao.web.v1',DBN='bipou-fotos',UKEY='expedicao.users.v1',SKEY='expedicao.sessao.v1';
 function $(s){return document.querySelector(s);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function todayISO(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -643,7 +645,7 @@ function save(){
     throw new SaveError();
   }
   ui.semEspaco=false;
-  arqAgenda();
+  arqAgenda();nvAgenda();
 }
 window.addEventListener('error',function(e){if(e.error&&e.error.name==='SaveError')e.preventDefault();});
 window.addEventListener('unhandledrejection',function(e){if(e.reason&&e.reason.name==='SaveError')e.preventDefault();});
@@ -681,8 +683,9 @@ function arqLoad(){
   }).catch(function(){});
 }
 function arruma(o){
-  ['orders','products','sales','returns','movs','scans','history','messages'].forEach(function(k){if(!Array.isArray(o[k]))o[k]=[];});
+  ['orders','products','sales','returns','movs','scans','history','messages','del','fup'].forEach(function(k){if(!Array.isArray(o[k]))o[k]=[];});
   ['interest','cortes','ass'].forEach(function(k){if(!o[k]||typeof o[k]!=='object')o[k]={};});
+  o.movs.forEach(function(m){if(!m.id)m.id='M'+rid();});
   return o;
 }
 var S=load()||seed();
@@ -745,14 +748,14 @@ function setEtapa(o,n){
   if(n===2&&!o.bx){
     itens(o).forEach(function(i,k){
       var p=itemProd(i);if(!p)return;
-      mov('venda',p.sku,-i.qtd,o.id);if(p.saldo<0)neg.push(p.nome);
-      S.sales.unshift({id:'E'+o.id+'-'+k,ts:now,canal:o.canal,sku:p.sku,produto:p.nome,qtd:i.qtd,valor:Math.round(p.preco*i.qtd*100)/100,custo:Math.round(p.custo*i.qtd*100)/100,pedido:o.id,op:op});
+      mov('venda',p.sku,-i.qtd,o.id,'E'+o.id+'-'+k+'-'+(o.bn||0));if(p.saldo<0)neg.push(p.nome);
+      S.sales.unshift({id:'E'+o.id+'-'+k+'-'+(o.bn||0),ts:now,canal:o.canal,sku:p.sku,produto:p.nome,qtd:i.qtd,valor:Math.round(p.preco*i.qtd*100)/100,custo:Math.round(p.custo*i.qtd*100)/100,pedido:o.id,op:op});
     });
     o.bx=1;
   }else if(n<2&&o.bx){
-    itens(o).forEach(function(i){var p=itemProd(i);if(p)mov('ajuste',p.sku,i.qtd,'Desfeito '+o.id);});
-    S.sales=S.sales.filter(function(v){var mine=v.pedido===o.id&&v.id.indexOf('E'+o.id+'-')===0;if(mine)arqDel('vendas',v.id);return !mine;});
-    o.bx=0;
+    itens(o).forEach(function(i,k){var p=itemProd(i);if(p)mov('ajuste',p.sku,i.qtd,'Desfeito '+o.id,'U'+o.id+'-'+k+'-'+(o.bn||0));});
+    S.sales=S.sales.filter(function(v){var mine=v.pedido===o.id&&v.id.indexOf('E'+o.id+'-')===0;if(mine){arqDel('vendas',v.id);if(NV)S.del.push({t:'venda',i:v.id});}return !mine;});
+    o.bx=0;o.bn=(o.bn||0)+1;
   }
   if(n>=1&&o.etapa<1){o.t1=now;o.op1=op;}
   if(n===2){o.t2=now;o.op2=op;}else{o.t2=0;o.op2='';o.ec=0;}
@@ -760,7 +763,8 @@ function setEtapa(o,n){
   o.etapa=n;
   return neg;
 }
-function mov(tipo,sku,qtd,ref){S.movs.unshift({ts:Date.now(),tipo:tipo,sku:sku,qtd:qtd,ref:ref||'',op:me?me.nome:''});S.movs=S.movs.slice(0,2000);var p=prodBySku(sku);if(p)p.saldo+=qtd;}
+function rid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function mov(tipo,sku,qtd,ref,id){S.movs.unshift({id:id||'M'+rid(),ts:Date.now(),tipo:tipo,sku:sku,qtd:qtd,ref:ref||'',op:me?me.nome:''});S.movs=S.movs.slice(0,2000);var p=prodBySku(sku);if(p)p.saldo+=qtd;}
 
 /* ---------- Som, aviso, cópia ---------- */
 var ac=null;
@@ -1123,7 +1127,7 @@ function parseCSV(t){
     ix=m;rows.shift();
   }
   var ok=[],av=[],novo={},have={},env={},exist=0,enviados=0;
-  S.orders.forEach(function(o){have[o.id]=1;});S.history.forEach(function(x){x.orders.forEach(function(o){env[o.id]=1;});});
+  S.orders.forEach(function(o){have[o.id]=1;});S.history.forEach(function(x){x.orders.concat(x.cancelados||[]).forEach(function(o){env[o.id]=1;});});
   var skip=0;
   rows.forEach(function(r,n){
     function g(k){return ix[k]==null?'':(r[ix[k]]||'');}
@@ -1244,7 +1248,7 @@ var CONN=[
 function viewInt(){
   var s=cur('int','c'),body='';
   if(s==='c'){
-    body='<div class="note"><b>Situação desta versão.</b> Ela roda no navegador e guarda tudo neste aparelho. As conexões por API com login (Bling, Mercado Livre, Shopee) precisam do servidor descrito no projeto, que guarda as chaves fora do app. Marque o que você quer primeiro: a lista orienta a ordem de construção.</div>';
+    body='<div class="note"><b>Situação desta versão.</b> As conexões automáticas com Bling, Mercado Livre e Shopee ainda não estão prontas. Por enquanto, use a planilha. Marque o que você quer primeiro: a lista orienta a ordem de construção.</div>';
     ['Entrada de pedidos','ERPs','Marketplaces e lojas'].forEach(function(gn){
       body+='<h3 class="sub sec">'+gn+'</h3><div class="grid">'+CONN.filter(function(c){return c.g===gn;}).map(function(c){
         return '<article class="card cn"><div class="top"><h3 class="disp">'+esc(c.nome)+'</h3><span class="stp'+(c.on?' on':'')+'">'+esc(c.st)+'</span></div><p>'+esc(c.d)+'</p>'
@@ -1256,41 +1260,49 @@ function viewInt(){
   }else if(s==='p'){
     body='<p class="hint" style="margin-bottom:12px">O app reconhece o canal pelo formato do código bipado.</p><div class="tbl-wrap"><table style="min-width:420px"><thead><tr><th>Canal</th><th>Padrão do código</th></tr></thead><tbody>'+RULES.map(function(r){return '<tr><td>'+esc(r.canal)+'</td><td class="m">'+esc(r.desc)+'</td></tr>';}).join('')+'</tbody></table></div>';
   }else{
-    body='<div class="card formcard"><h3 class="disp">Dados deste aparelho</h3><p class="hint">Os dados de exemplo ajudam a testar. Para usar de verdade, comece vazio, cadastre os produtos e importe sua planilha de pedidos.</p>'
+    body=(NV?'<div class="card formcard"><h2 class="disp ct">'+esc(NV.lojaNome)+'</h2><p>Código da loja: <b class="mono">'+esc(NV.codigo)+'</b></p><p class="hint">Os dados ficam no servidor e aparecem em todos os aparelhos. Sem internet, a bipagem continua e sobe depois.</p><div class="acts"><button class="btn" data-act="nvsinc">Sincronizar agora</button></div>'
+      +'<details class="ajuda"><summary>Apagar os dados da loja</summary><p>Apaga pedidos, produtos, vendas e devoluções em todos os aparelhos, sem volta. Os dias fechados ficam. Baixe uma cópia antes.</p><label class="field" style="margin:10px 0"><span>Digite APAGAR para confirmar</span><input id="zeraTxt" type="text" autocomplete="off"></label><button class="btn bad" data-act="nvzera">Apagar dados da loja</button></details></div>'
+      :'<div class="card formcard"><h3 class="disp">Dados deste aparelho</h3><p class="hint">Os dados de exemplo ajudam a testar. Para usar de verdade, comece vazio, cadastre os produtos e importe sua planilha de pedidos.</p>'
      +(ui.confirm==='reset'||ui.confirm==='empty'
        ?'<div class="confirm"><span>'+(ui.confirm==='reset'?'Trocar todos os dados atuais (pedidos, estoque, vendas e devoluções) pelos exemplos?':'Apagar pedidos, produtos, vendas, devoluções e movimentações deste aparelho? Os dias fechados no histórico ficam.')+'</span><button class="btn bad" data-act="'+(ui.confirm==='reset'?'reset-do':'empty-do')+'">Confirmar</button><button class="btn" data-act="close-cancel">Cancelar</button></div>'
-       :'<div class="acts"><button class="btn" data-act="reset-ask">Restaurar dados de exemplo</button><button class="btn" data-act="empty-ask">Começar vazio</button></div>')+'</div>'
-     +'<div class="card formcard" style="margin-top:14px"><h2 class="disp ct">Cópia de segurança</h2><p>'+(S.bk?'Última cópia baixada em '+fmtDT(S.bk)+'.':'Nenhuma cópia baixada ainda.')+' Limpar os dados do navegador apaga tudo, então guarde uma cópia toda semana.</p><p class="hint">Leva pedidos, estoque, vendas, devoluções e histórico. Não leva fotos, etiquetas importadas nem senhas. O arquivo tem dados da loja: guarde em lugar seguro.</p>'
+       :'<div class="acts"><button class="btn" data-act="reset-ask">Restaurar dados de exemplo</button><button class="btn" data-act="empty-ask">Começar vazio</button></div>')+'</div>')
+     +'<div class="card formcard" style="margin-top:14px"><h2 class="disp ct">Cópia de segurança</h2><p>'+(S.bk?'Última cópia baixada em '+fmtDT(S.bk)+'.':'Nenhuma cópia baixada ainda.')+' '+(NV?'Guarde uma cópia toda semana.':'Limpar os dados do navegador apaga tudo, então guarde uma cópia toda semana.')+'</p><p class="hint">Leva pedidos, estoque, vendas, devoluções e histórico. Não leva fotos, etiquetas importadas nem senhas. O arquivo tem dados da loja: guarde em lugar seguro.</p>'
      +(ui.bkNovo?'<div class="confirm"><span>Trocar os dados atuais pela cópia? Ela tem '+ui.bkNovo.orders.length+' pedidos na lista, '+ui.bkNovo.history.length+' dias fechados e '+ui.bkNovo.products.length+' produtos.</span><button class="btn bad" data-act="bk-ok">Restaurar</button><button class="btn" data-act="bk-x">Cancelar</button></div>'
-       :'<div class="acts"><button class="btn pri" data-act="bk-down">Baixar cópia</button><label class="btn" for="bkFile" style="cursor:pointer">Restaurar cópia</label><input id="bkFile" type="file" accept=".json,application/json" hidden></div>')+'</div>';
+       :'<div class="acts"><button class="btn pri" data-act="bk-down">Baixar cópia</button>'+(NV?'':'<label class="btn" for="bkFile" style="cursor:pointer">Restaurar cópia</label>')+'<input id="bkFile" type="file" accept=".json,application/json" hidden></div>')+'</div>';
   }
-  return head('Integrações','Todo conector entrega o mesmo formato de pedido ao app. Por isso novos ERPs e marketplaces entram sem mudar a bipagem.')+subs('int',[['c','Conectores'],['p','Padrões de código'],['d','Dados do aparelho']])+body;
+  return head('Integrações','Todo conector entrega o mesmo formato de pedido ao app. Por isso novos ERPs e marketplaces entram sem mudar a bipagem.')+subs('int',[['c','Conectores'],['p','Padrões de código'],['d',NV?'Dados da loja':'Dados do aparelho']])+body;
 }
 function bkBaixa(){
   var d={app:'skannio',v:1,em:Date.now(),dados:S};
   eoSave('skannio-copia-'+todayISO()+'.json',JSON.stringify(d),'application/json').then(function(){S.bk=Date.now();save();render();toast('Cópia de segurança baixada.');}).catch(function(e){if(e&&e.name==='SaveError')return;toast('Não foi possível baixar a cópia.');});
 }
 /* A cópia vem de um arquivo: só entram os campos conhecidos, com o tipo certo. */
-function bkLimpa(d){
+var LIMPA=(function(){
   function t(v){return String(v==null?'':v).slice(0,400);}function n(v){v=Number(v);return isFinite(v)?v:0;}
   function idn(v){return t(v).replace(/[^\w.\-\/ ]/g,'');}
   function l(v,f){return Array.isArray(v)?v.filter(function(x){return x&&typeof x==='object';}).map(f):[];}
   function img(v){v=String(v||'');return /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(v)?v:'';}
-  function ass(a){var o={};Object.keys(a||{}).forEach(function(k){var x=a[k]||{};o[t(k)]={nome:t(x.nome),img:img(x.img),ts:n(x.ts),n:n(x.n)};});return o;}
+  function ass(a){var o={};Object.keys(a||{}).sort().forEach(function(k){var x=a[k]||{};o[t(k)]={nome:t(x.nome),img:img(x.img),ts:n(x.ts),n:n(x.n)};});return o;}
+  function cortes(a){var c={};Object.keys(a||{}).sort().forEach(function(k){if(/^\d{2}:\d{2}$/.test(a[k]))c[t(k)]=a[k];});return c;}
+  function msgs(m){return (Array.isArray(m)?m:[]).map(t);}
   function ped(o){var r={id:t(o.id),canal:t(o.canal),produto:t(o.produto),codigo:t(o.codigo),coleta:t(o.coleta),etapa:Math.min(2,Math.max(0,Math.round(n(o.etapa))))};
-    ['t1','t2','ti','etq','etqn','ec','canc','bx'].forEach(function(k){if(o[k])r[k]=n(o[k]);});['op1','op2','cancBy'].forEach(function(k){if(o[k])r[k]=t(o[k]);});
+    ['t1','t2','ti','etq','etqn','ec','canc','bx','bn'].forEach(function(k){if(o[k])r[k]=n(o[k]);});['op1','op2','cancBy'].forEach(function(k){if(o[k])r[k]=t(o[k]);});
     if(Array.isArray(o.itens))r.itens=l(o.itens,function(i){return {sku:t(i.sku),nome:t(i.nome),qtd:Math.max(1,Math.round(n(i.qtd)))};});
     if(o.eo&&typeof o.eo==='object')r.eo={st:o.eo.st==='impressa'?'impressa':'falhou',n:n(o.eo.n),ts:n(o.eo.ts),by:t(o.eo.by),src:t(o.eo.src),code:t(o.eo.code),err:t(o.eo.err),fmt:t(o.eo.fmt)};
     return r;}
-  var c={};Object.keys(d.cortes||{}).forEach(function(k){if(/^\d{2}:\d{2}$/.test(d.cortes[k]))c[t(k)]=d.cortes[k];});
-  var it={};Object.keys(d.interest||{}).forEach(function(k){it[t(k)]=!!d.interest[k];});
-  return arruma({orders:l(d.orders,ped),
-    products:l(d.products,function(p){return {sku:idn(p.sku),nome:t(p.nome),ean:t(p.ean),preco:n(p.preco),custo:n(p.custo),minimo:n(p.minimo),saldo:n(p.saldo)};}),
-    sales:l(d.sales,function(v){var r={id:idn(v.id),ts:n(v.ts),canal:t(v.canal),sku:t(v.sku),produto:t(v.produto),qtd:n(v.qtd),valor:n(v.valor),pedido:t(v.pedido),op:t(v.op)};if(v.custo!=null)r.custo=n(v.custo);return r;}),
-    returns:l(d.returns,function(r){return {id:idn(r.id),ts:n(r.ts),pedido:t(r.pedido),codigo:t(r.codigo),canal:t(r.canal),sku:t(r.sku),produto:t(r.produto),motivo:t(r.motivo),condicao:idn(r.condicao),destino:idn(r.destino),obs:t(r.obs),valor:n(r.valor),status:r.status==='Em análise'?'Em análise':'Concluída',fotos:(Array.isArray(r.fotos)?r.fotos:[]).map(idn),op:t(r.op)};}),
-    movs:l(d.movs,function(m){return {ts:n(m.ts),tipo:idn(m.tipo),sku:t(m.sku),qtd:n(m.qtd),ref:t(m.ref),op:t(m.op)};}),
-    history:l(d.history,function(h){return {id:n(h.id),date:t(h.date).replace(/[^\d\-]/g,''),closedAt:n(h.closedAt),orders:l(h.orders,ped),cancelados:l(h.cancelados,ped),ass:ass(h.ass),pendentes:n(h.pendentes),scans:n(h.scans),operador:t(h.operador)};}),
-    scans:[],messages:(Array.isArray(d.messages)?d.messages:[]).map(t),stage:d.stage===2?2:1,sound:d.sound!==false,sample:!!d.sample,loja:t(d.loja),meta:n(d.meta),confItens:!!d.confItens,eoUsed:!!d.eoUsed,cortes:c,interest:it,ass:ass(d.ass)});
+  return {t:t,n:n,l:l,cortes:cortes,msgs:msgs,ass:ass,pedido:ped,
+    produto:function(p){return {sku:idn(p.sku),nome:t(p.nome),ean:t(p.ean),preco:n(p.preco),custo:n(p.custo),minimo:n(p.minimo),saldo:n(p.saldo)};},
+    venda:function(v){var r={id:idn(v.id),ts:n(v.ts),canal:t(v.canal),sku:t(v.sku),produto:t(v.produto),qtd:n(v.qtd),valor:n(v.valor),pedido:t(v.pedido),op:t(v.op)};if(v.custo!=null)r.custo=n(v.custo);return r;},
+    devolucao:function(r){return {id:idn(r.id),ts:n(r.ts),pedido:t(r.pedido),codigo:t(r.codigo),canal:t(r.canal),sku:t(r.sku),produto:t(r.produto),motivo:t(r.motivo),condicao:idn(r.condicao),destino:idn(r.destino),obs:t(r.obs),valor:n(r.valor),status:r.status==='Em análise'?'Em análise':'Concluída',fotos:(Array.isArray(r.fotos)?r.fotos:[]).map(idn),op:t(r.op)};},
+    mov:function(m){var r={id:idn(m.id),ts:n(m.ts),tipo:idn(m.tipo),sku:t(m.sku),qtd:n(m.qtd),ref:t(m.ref),op:t(m.op)};if(m.h)r.h=1;return r;},
+    dia:function(h){return {id:n(h.id),date:t(h.date).replace(/[^\d\-]/g,''),closedAt:n(h.closedAt),orders:l(h.orders,ped),cancelados:l(h.cancelados,ped),ass:ass(h.ass),pendentes:n(h.pendentes),scans:n(h.scans),operador:t(h.operador)};},
+    config:function(d){return {messages:msgs(d.messages),cortes:cortes(d.cortes),loja:t(d.loja),meta:n(d.meta),confItens:!!d.confItens,ass:ass(d.ass)};}};
+})();
+function bkLimpa(d){
+  var L=LIMPA,it={};Object.keys(d.interest||{}).forEach(function(k){it[L.t(k)]=!!d.interest[k];});
+  var c=L.config(d);
+  return arruma({orders:L.l(d.orders,L.pedido),products:L.l(d.products,L.produto),sales:L.l(d.sales,L.venda),returns:L.l(d.returns,L.devolucao),movs:L.l(d.movs,L.mov),history:L.l(d.history,L.dia),
+    scans:[],messages:c.messages,stage:d.stage===2?2:1,sound:d.sound!==false,sample:!!d.sample,loja:c.loja,meta:c.meta,confItens:c.confItens,eoUsed:!!d.eoUsed,cortes:c.cortes,interest:it,ass:c.ass});
 }
 function bkLer(f){
   readTxt(f).then(function(x){var d=JSON.parse(x);if(!d||d.app!=='skannio'||!d.dados||!Array.isArray(d.dados.orders))throw 0;ui.bkNovo=bkLimpa(d.dados);render();}).catch(function(){toast('Esse arquivo não é uma cópia do Skannio.');});
@@ -1307,13 +1319,225 @@ function bkRestaura(){
     render();toast('Cópia restaurada.');
   });
 }
+/* ---------- Nuvem ----------
+   Cada aparelho continua gravando nele mesmo primeiro e envia as mudanças quando há internet.
+   SH guarda como cada registro estava na última conversa com o servidor: a diferença é o que falta enviar. */
+var NV_URL='https://muxmijnmvuixvdtrvnia.supabase.co',NV_KEY='__CHAVE__',NVK='skannio.nuvem.v1',NV_ESTADO='skannio.nuvem.estado.v1',DOM='equipe.skannio.invalid';
+var sb=null,NV=null,SH={},shOk=false,nvT=null,nvOn=false,nvDeNovo=false,nvLider=false,nvErro='',nvFalhas=0,nvCanal=null,nvVivo=false,nvSolta=null,equipe=null;
+var TIPOS={produto:['products','sku'],pedido:['orders','id'],devolucao:['returns','id'],venda:['sales','id'],mov:['movs','id'],dia:['history','id']};
+if(window.supabase){
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&window.SKANNIO_NUVEM){NV_URL=window.SKANNIO_NUVEM;}
+  try{sb=window.supabase.createClient(NV_URL,NV_KEY,{auth:{storageKey:'skannio.sessao.nuvem'}});}catch(e){sb=null;}
+}
+function vazio0(){return arruma({stage:1,sound:true,sample:false});}
+function nvCfg(){try{NV?localStorage.setItem(NVK,JSON.stringify(NV)):localStorage.removeItem(NVK);}catch(e){}}
+function usaModo(nuvem,estado){
+  KEY=nuvem?NV_ESTADO:'expedicao.web.v1';DBN=nuvem?'skannio-nuvem':'bipou-fotos';
+  if(idb){idb.close();idb=null;}clearTimeout(arqT);arqT=null;
+  ARQ={hist:{},vendas:{}};ELB=[];ELX={};elbReady=false;fotoCache={};SH={};shOk=false;
+  S=estado||arruma(load()||(nuvem?vazio0():seed()));
+}
+function shPut(muda,tira){
+  return fotoDB().then(function(db){return new Promise(function(res,rej){var tx=db.transaction('sync','readwrite'),st=tx.objectStore('sync');Object.keys(muda).forEach(function(k){st.put({id:k,v:muda[k]});});tira.forEach(function(k){st.delete(k);});st.put({id:'#',v:{rev:NV.rev,epoca:NV.epoca,uid:NV.uid}});tx.oncomplete=res;tx.onerror=tx.onabort=function(){rej(tx.error);};});});
+}
+function shLoad(){
+  SH={};
+  return arqAll('sync').then(function(l){
+    var c=null;l.forEach(function(x){if(x.id==='#')c=x.v;else SH[x.id]=x.v;});
+    /* Sem o estado ou sem a marca, busca tudo de novo em vez de adivinhar o que mudou. */
+    if(!c||c.uid!==NV.uid||!localStorage.getItem(NV_ESTADO)){SH={};NV.rev=0;}else{NV.rev=c.rev;NV.epoca=c.epoca;}
+    if(NV.leva){delete NV.leva;SH['config|1']=JSON.stringify(LIMPA.config({}));}
+    shOk=true;
+  });
+}
+function campos(a,b){var d={},n=0;Object.keys(b).concat(Object.keys(a)).forEach(function(k){if(k==='saldo'||k in d)return;if(JSON.stringify(a[k])!==JSON.stringify(b[k])){d[k]=b[k]===undefined?null:b[k];n++;}});return n?d:null;}
+function mudancas(){
+  var out=[];
+  ['produto','dia','pedido','venda','mov','devolucao'].forEach(function(t){
+    var k=TIPOS[t][1],lim=LIMPA[t],fixo=t==='venda'||t==='mov'||t==='dia';
+    S[TIPOS[t][0]].forEach(function(o){
+      if(fixo){if(!o._s)out.push({t:t,i:String(o[k]),op:'novo',d:lim(o),o:o});return;}
+      var c=lim(o),i=String(o[k]),a=SH[t+'|'+i];
+      if(!a){if(t==='produto'&&o.si!=null)c.si=o.si;out.push({t:t,i:i,op:'novo',d:c});return;}
+      var d=campos(JSON.parse(a),c);if(d)out.push({t:t,i:i,op:'muda',d:d,c:c});
+    });
+  });
+  if(SH['config|1']){var cc=LIMPA.config(S),cd=campos(JSON.parse(SH['config|1']),cc);if(cd)out.push({t:'config',i:'1',op:'muda',d:cd,c:cc});}
+  S.del.forEach(function(x){out.push({t:x.t,i:x.i,op:'apaga'});});
+  return out;
+}
+function lote(l){var n=0,out=[];for(var i=0;i<l.length&&out.length<300;i++){n+=JSON.stringify(l[i].d||'').length;if(out.length&&n>900000)break;out.push(l[i]);}return out;}
+function pendentes(){return NV&&shOk?mudancas().length+S.fup.length:0;}
+function saldos(){
+  var soma={};S.movs.forEach(function(m){if(!m._s&&!m.h)soma[m.sku]=(soma[m.sku]||0)+m.qtd;});
+  S.products.forEach(function(p){var a=SH['produto|'+p.sku];if(a)p.saldo=JSON.parse(a).saldo+(soma[p.sku]||0);});
+}
+/* Junta o que veio do servidor com o que ainda não foi enviado daqui. */
+function aplica(r,env){
+  var muda={},tira=[],novas=[],dias=[],del={};
+  S.del.forEach(function(x){del[x.t+'|'+x.i]=1;});
+  env.forEach(function(m){
+    if(m.op==='apaga'){S.del=S.del.filter(function(x){return !(x.t===m.t&&x.i===m.i);});return;}
+    if(m.o){m.o._s=1;if(m.t==='venda')delete ARQ.vendas[m.i];if(m.t==='dia')delete ARQ.hist[m.i];return;}
+    var c=m.c||m.d;delete c.si;SH[m.t+'|'+m.i]=muda[m.t+'|'+m.i]=JSON.stringify(c);
+  });
+  r.regs.forEach(function(g){
+    var key=g.t+'|'+g.i,cfg=TIPOS[g.t],d,cur;
+    if(g.t==='config'){
+      if(g.x)return;d=LIMPA.config(g.d);cur=SH[key]?campos(JSON.parse(SH[key]),LIMPA.config(S)):null;
+      SH[key]=muda[key]=JSON.stringify(d);if(cur)Object.keys(cur).forEach(function(k){d[k]=cur[k];});
+      Object.keys(d).forEach(function(k){S[k]=d[k];});return;
+    }
+    if(!cfg)return;
+    var ls=S[cfg[0]],pos=-1;for(var i=0;i<ls.length;i++)if(String(ls[i][cfg[1]])===g.i){pos=i;break;}
+    if(g.x){
+      if(pos>=0)ls.splice(pos,1);if(SH[key]){delete SH[key];delete muda[key];tira.push(key);}
+      if(g.t==='venda')arqDel('vendas',g.i);if(g.t==='dia')arqDel('hist',Number(g.i));return;
+    }
+    d=LIMPA[g.t](g.d);if(String(d[cfg[1]])!==g.i)return;
+    if(g.t==='venda'||g.t==='mov'||g.t==='dia'){
+      if(del[key])return;d._s=1;
+      if(pos>=0)ls[pos]=d;else ls.push(d);
+      if(g.t==='venda')novas.push(d);if(g.t==='dia')dias.push(d);return;
+    }
+    var antes=SH[key];SH[key]=muda[key]=JSON.stringify(d);
+    if(pos<0){if(!antes)ls.push(d);return;}
+    var pend=antes?campos(JSON.parse(antes),LIMPA[g.t](ls[pos])):null,o=ls[pos];
+    Object.keys(o).forEach(function(k){delete o[k];});Object.keys(d).forEach(function(k){o[k]=d[k];});
+    if(pend)Object.keys(pend).forEach(function(k){if(pend[k]===null)delete o[k];else o[k]=pend[k];});
+  });
+  S.sales.sort(porData);S.movs.sort(porData);S.returns.sort(porData);S.history.sort(porData);
+  S.movs=S.movs.filter(function(m,i){return i<2000||!m._s;});
+  saldos();
+  NV.rev=r.rev;NV.epoca=r.epoca;
+  /* O histórico vai direto para o arquivo grande, para não ocupar o armazenamento comum. */
+  return Promise.all([arqPut('vendas',novas).then(function(){novas.forEach(function(v){ARQ.vendas[v.id]=1;});}),arqPut('hist',dias).then(function(){dias.forEach(function(h){ARQ.hist[h.id]=1;});})]).catch(function(){}).then(function(){
+    nvQuieto=true;try{save();}finally{nvQuieto=false;}
+    return shPut(muda,tira);
+  });
+}
+var nvQuieto=false;
+function nvAgenda(ms){if(!NV||nvQuieto)return;nvPinta();clearTimeout(nvT);nvT=setTimeout(sincroniza,ms||300);}
+function nvPinta(){
+  var el=$('#net');if(!el)return;
+  if(!NV){net();return;}
+  var on=navigator.onLine!==false&&!nvErro,n=pendentes();
+  el.className='pill'+(on?'':' off');
+  el.lastChild.textContent=(on?(n?'Enviando '+n:'Sincronizado'):(navigator.onLine===false?'Sem internet':nvErro))+(!on&&n?', '+n+' para enviar':'');
+}
+function nvMostra(){
+  renderTV();if(!me)return;
+  if(ui.view==='bip'){updateBip();return;}
+  var a=document.activeElement,busy=/INPUT|TEXTAREA|SELECT/.test((a||{}).tagName||'')&&!(a.hasAttribute('data-scan')&&!a.value);
+  if(['hoje','gaiolas','pedidos','fechar','hist','dev','est','vendas','etq'].indexOf(ui.view)<0||ui.confirm||busy||$('#painel').open||ui.imp||(ui.view==='dev'&&(ui.dev.pedido||ui.devFotos.length))||(ui.view==='etq'&&Object.keys(ui.osel).length))return;
+  var y=window.scrollY;render();window.scrollTo(0,y);
+}
+function sincroniza(){
+  if(!NV||!sb||!shOk||!nvLider)return Promise.resolve();
+  if(nvOn){nvDeNovo=true;return Promise.resolve();}
+  nvOn=true;nvDeNovo=false;var dono=NV,voltas=0,mexeu=false;
+  function volta(){
+    var ms=mudancas(),l=lote(ms);
+    return sb.rpc('sincroniza',{p_epoca:NV.epoca||0,p_desde:NV.rev||0,p_mud:l.map(function(m){return {t:m.t,i:m.i,op:m.op,d:m.d||{}};})}).then(function(x){
+      if(NV!==dono)return;
+      if(x.error)throw x.error;
+      var r=x.data;
+      if(r.reset){
+        var conf=NV.epoca;NV.epoca=r.epoca;NV.rev=0;mexeu=true;
+        if(!conf)return volta();
+        ['orders','products','sales','returns','movs','history','del','fup','scans'].forEach(function(k){S[k]=[];});SH={};ui.undo=null;ui.chk=null;
+        return Promise.all(['sync','hist','vendas'].map(function(st){return st==='sync'?fotoDB().then(function(db){db.transaction('sync','readwrite').objectStore('sync').clear();}):arqClear(st);})).then(function(){nvQuieto=true;try{save();}finally{nvQuieto=false;}return volta();});
+      }
+      if(r.regs.length)mexeu=true;
+      return Promise.resolve(aplica(r,l)).then(function(){if(NV===dono&&(l.length<ms.length||r.mais)&&++voltas<400)return volta();});
+    });
+  }
+  return volta().then(function(){return NV===dono?enviaFotos():null;}).then(function(){nvErro='';nvFalhas=0;},function(e){
+    if(NV!==dono)return;
+    if(e&&/sem_loja|sem_login/.test(e.message||'')){nvSai('Seu acesso a esta loja foi removido.');return;}
+    nvErro=/fetch|network|load failed/i.test((e&&e.message)||'')||!e?'Sem conexão':'Não sincronizou';nvFalhas++;if(window.console)console.warn('Skannio sync',e&&e.message);
+  }).then(function(){
+    nvOn=false;if(NV!==dono||!NV)return;nvPinta();if(mexeu)nvMostra();
+    clearTimeout(nvT);nvT=setTimeout(sincroniza,nvErro?Math.min(60000,3000*Math.pow(2,nvFalhas)):(nvDeNovo||mudancas().length)?300:nvVivo?60000:10000);
+  });
+}
+function enviaFotos(){
+  var usadas={};S.returns.forEach(function(r){(r.fotos||[]).forEach(function(f){usadas[f]=1;});});
+  var id=S.fup.filter(function(f){return usadas[f];})[0];if(!id)return Promise.resolve();
+  function tira(){S.fup=S.fup.filter(function(f){return f!==id;});nvQuieto=true;try{save();}finally{nvQuieto=false;}return enviaFotos();}
+  return fotoGet(id).then(function(u){
+    if(!u)return tira();
+    var b=b64d(u.split(',')[1]);
+    return sb.storage.from('fotos').upload(NV.loja+'/'+id+'.jpg',new Blob([b],{type:'image/jpeg'}),{contentType:'image/jpeg'}).then(function(x){if(x.error&&!/exists|duplicate/i.test(x.error.message||''))throw x.error;return tira();});
+  });
+}
+function nvLiga(){
+  /* Só uma aba conversa com o servidor; as outras recebem as mudanças por ela. */
+  var dono=NV;
+  function comeca(){if(NV!==dono)return Promise.resolve();return shLoad().then(function(){if(NV!==dono)return;nvLider=true;nvAgenda(1);nvEscuta();return new Promise(function(ok){nvSolta=ok;});}).catch(function(){nvErro='Não sincronizou';nvPinta();});}
+  if(navigator.locks)navigator.locks.request('skannio-sinc',comeca);else comeca();
+  sb.rpc('minha_conta').then(function(x){
+    if(NV!==dono||x.error)return;
+    if(!x.data){nvSai('Seu acesso a esta loja foi removido.');return;}
+    ['nome','login','perfil','lojaNome','codigo'].forEach(function(k){NV[k]=x.data[k];});nvCfg();
+    if(me&&me.perfil!==NV.perfil){me=nvEu();render();}
+  });
+}
+function nvEscuta(){
+  sb.realtime.setAuth().then(function(){
+    if(!NV)return;
+    nvCanal=sb.channel('loja:'+NV.loja,{config:{private:true}}).on('broadcast',{event:'mudou'},function(){nvAgenda(50);}).subscribe(function(st){nvVivo=st==='SUBSCRIBED';});
+  }).catch(function(){});
+}
+function nvEu(){return {id:NV.uid,nome:NV.nome,login:NV.login,perfil:NV.perfil};}
+function nvEntra(conta,dados){
+  var velho=null;try{velho=JSON.parse(localStorage.getItem(NVK));}catch(e){}
+  var mesmo=velho&&velho.uid===conta.uid&&velho.loja===conta.loja;
+  NV={uid:conta.uid,loja:conta.loja,lojaNome:conta.lojaNome,codigo:conta.codigo,nome:conta.nome,login:conta.login,perfil:conta.perfil,epoca:mesmo?velho.epoca:0,rev:mesmo?velho.rev:0};
+  try{localStorage.setItem('skannio.codigo',conta.codigo);}catch(e){}
+  usaModo(true);
+  /* Outra pessoa neste aparelho: começa limpo e baixa só o que o perfil dela pode ver. */
+  var pronto=mesmo?arqLoad():Promise.all([arqClear('hist'),arqClear('vendas'),fotoDB().then(function(db){db.transaction('sync','readwrite').objectStore('sync').clear();})]).catch(function(){}).then(function(){S=vazio0();if(dados)return nvLeva(dados);});
+  return pronto.then(function(){nvCfg();save();enterApp(nvEu());nvLiga();});
+}
+/* Leva os dados deste navegador para a loja nova. O saldo atual sobe pronto; os movimentos antigos entram só como histórico. */
+function nvLeva(d){
+  var n=bkLimpa(d);n.sample=false;n.products.forEach(function(p){p.si=p.saldo;});n.movs.forEach(function(m){m.h=1;});
+  S=n;S.fup=[];n.returns.forEach(function(r){S.fup=S.fup.concat(r.fotos||[]);});
+  return arqPut('hist',n.history).then(function(){return arqPut('vendas',n.sales);}).then(function(){n.history.forEach(function(h){ARQ.hist[h.id]=1;});n.sales.forEach(function(v){ARQ.vendas[v.id]=1;});}).catch(function(){}).then(function(){
+    return arqPut('fotos',d.fotosArq||[]).catch(function(){});
+  }).then(function(){NV.leva=1;});
+}
+/* Só existe algo a levar quando os dados deste aparelho são reais, não o exemplo. */
+function dadosLocais(){
+  if(KEY!=='expedicao.web.v1'||S.sample!==false||!(S.orders.length||S.products.length||S.history.length||S.sales.length))return Promise.resolve(null);
+  return arqLoad().then(function(){return arqAll('fotos').catch(function(){return [];});}).then(function(f){var c={};Object.keys(S).forEach(function(k){c[k]=S[k];});c.fotosArq=f;return c;});
+}
+function nvSai(msg){
+  if(nvCanal){sb.removeChannel(nvCanal);nvCanal=null;}nvVivo=false;nvLider=false;if(nvSolta){nvSolta();nvSolta=null;}
+  clearTimeout(nvT);NV=null;nvOn=false;nvErro='';equipe=null;users=loadUsers();nvCfg();sb.auth.signOut({scope:'local'});
+  usaModo(false);arqLoad();ui.lg='entrar';logout();if(msg)showErr('#l_err',msg);
+}
+function equipeChama(corpo){
+  return sb.functions.invoke('equipe',{body:corpo}).then(function(x){
+    if(!x.error)return;
+    var c=x.error.context;if(c&&c.json)return c.json().then(function(j){throw new Error(j.erro||'Não foi possível concluir.');});
+    throw new Error('Sem conexão com o servidor.');
+  });
+}
+function equipeCarrega(){return sb.rpc('lista_equipe').then(function(x){if(!NV)return;if(x.error){toast('Não consegui carregar a equipe. Verifique a internet.');return;}equipe=x.data;users=equipe;if(ui.view==='users')render();});}
+window.addEventListener('online',function(){nvFalhas=0;nvErro='';nvAgenda(1);});
+window.addEventListener('offline',function(){nvPinta();});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)nvAgenda(1);});
+
 function viewUsers(){
   var s=cur('users','e'),body;
+  if(NV&&!equipe&&s==='e'){equipeCarrega();return head('Usuários')+subs('users',[['e','Equipe'],['n','Adicionar usuário']])+'<p class="hint">Carregando a equipe…</p>';}
   if(s==='e'){
-    body='<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Ações</th></tr></thead><tbody>'+users.map(function(u){
+    body=(NV?'<div class="note"><b>Código da loja: <span class="mono">'+esc(NV.codigo)+'</span></b><br>A equipe entra com o usuário, este código e a senha, em qualquer aparelho.</div>':'')+'<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Usuário</th><th>Perfil</th><th>Ações</th></tr></thead><tbody>'+users.map(function(u){
       var act=ui.userAct&&ui.userAct.id===u.id?ui.userAct.mode:'';
       var cell;
-      if(act==='pw')cell='<form class="addrow" data-form="userpw" data-id="'+u.id+'" style="flex-wrap:nowrap"><input id="npw" type="password" autocomplete="new-password" placeholder="Nova senha (mín. 6)" aria-label="Nova senha"><button class="btn sm pri" type="submit">Salvar</button><button class="btn sm" type="button" data-act="user-cancel">Cancelar</button></form>';
+      if(act==='pw')cell='<form class="addrow" data-form="userpw" data-id="'+u.id+'" style="flex-wrap:nowrap"><input id="npw" type="password" autocomplete="new-password" placeholder="Nova senha (mín. '+(NV?8:6)+')" aria-label="Nova senha"><button class="btn sm pri" type="submit">Salvar</button><button class="btn sm" type="button" data-act="user-cancel">Cancelar</button></form>';
       else if(act==='del')cell='<span class="acts"><span>Remover '+esc(u.nome)+'?</span><button class="btn sm bad" data-act="user-del-do" data-id="'+u.id+'">Remover</button><button class="btn sm" data-act="user-cancel">Cancelar</button></span>';
       else cell='<span class="acts"><button class="btn sm" data-act="user-pw" data-id="'+u.id+'">Trocar senha</button>'+(u.id!==me.id?'<button class="btn sm" data-act="user-del" data-id="'+u.id+'">Remover</button>':'<span class="hint">você</span>')+'</span>';
       return '<tr><td>'+esc(u.nome)+'</td><td class="m">'+esc(u.login)+'</td><td><span class="role '+(u.perfil==='admin'?'admin':'')+'">'+PERFIS[u.perfil]+'</span></td><td>'+cell+'</td></tr>';
@@ -1323,7 +1547,7 @@ function viewUsers(){
     body='<form class="card formcard" data-form="newuser"><h3 class="disp">Novo usuário</h3><div class="form2">'
      +'<label class="field"><span>Nome</span><input id="nu_nome" type="text" autocomplete="off" maxlength="40"></label>'
      +'<label class="field"><span>Usuário (para entrar)</span><input id="nu_login" type="text" autocomplete="off" autocapitalize="none" maxlength="24" placeholder="ex.: marina"></label>'
-     +'<label class="field"><span>Senha inicial (mín. 6)</span><input id="nu_pw" type="password" autocomplete="new-password"></label>'
+     +'<label class="field"><span>Senha inicial (mín. '+(NV?8:6)+')</span><input id="nu_pw" type="password" autocomplete="new-password"></label>'
      +'<label class="field"><span>Perfil</span><select id="nu_perfil"><option value="escritorio">Escritório</option><option value="galpao">Galpão</option><option value="admin">Administrador</option></select></label></div>'
      +'<div id="nu_err" class="err" hidden></div><div class="acts"><button class="btn pri" type="submit">Criar usuário</button></div></form>';
   }
@@ -1334,7 +1558,7 @@ function viewConta(){
    +'<form class="card formcard" data-form="mypw"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div class="user"><span class="av" style="margin:0 0 0 0">'+esc(initials(me.nome))+'</span><span><b>'+esc(me.nome)+'</b><small>'+PERFIS[me.perfil]+', usuário '+esc(me.login)+'</small></span></div></div>'
    +'<h3 class="disp" style="margin-top:6px">Alterar senha</h3><div class="form2">'
    +'<label class="field"><span>Senha atual</span><input id="mp_old" type="password" autocomplete="current-password"></label>'
-   +'<label class="field"><span>Nova senha (mín. 6)</span><input id="mp_new" type="password" autocomplete="new-password"></label>'
+   +'<label class="field"><span>Nova senha (mín. '+(NV?8:6)+')</span><input id="mp_new" type="password" autocomplete="new-password"></label>'
    +'<label class="field"><span>Repita a nova senha</span><input id="mp_new2" type="password" autocomplete="new-password"></label></div>'
    +'<div id="mp_err" class="err" hidden></div><div class="acts"><button class="btn pri" type="submit">Salvar senha</button><button class="btn" type="button" data-act="logout">Sair do app</button></div></form>';
 }
@@ -1911,7 +2135,7 @@ function cartDo(force){
     fb('bad');render();return;
   }
   var ts=Date.now(),ped=(ui.cartm.pedido||'').trim(),tot=0,warn=[];
-  ui.cart.forEach(function(l,i){var p=prodBySku(l.sku);if(!p)return;var v=Math.round(p.preco*l.qtd*100)/100;tot+=v;if(p.saldo<l.qtd)warn.push(p.nome);S.sales.unshift({id:'V'+(ts+i),ts:ts,canal:ui.cartm.canal,sku:p.sku,produto:p.nome,qtd:l.qtd,valor:v,custo:Math.round(p.custo*l.qtd*100)/100,pedido:ped,op:me.nome});mov('venda',p.sku,-l.qtd,ped||'Balcão');});
+  ui.cart.forEach(function(l,i){var p=prodBySku(l.sku);if(!p)return;var v=Math.round(p.preco*l.qtd*100)/100;tot+=v;if(p.saldo<l.qtd)warn.push(p.nome);S.sales.unshift({id:'V'+rid()+i,ts:ts,canal:ui.cartm.canal,sku:p.sku,produto:p.nome,qtd:l.qtd,valor:v,custo:Math.round(p.custo*l.qtd*100)/100,pedido:ped,op:me.nome});mov('venda',p.sku,-l.qtd,ped||'Balcão');});
   save();ui.cart=[];ui.cartm.pedido='';ui.confirm=null;
   ui.res2={tone:warn.length?'warn':'ok',title:'Venda registrada',big:brl(tot),lines:warn.length?['Saldo insuficiente em: '+warn.join(', ')+'. Confira o estoque.']:['Estoque atualizado.']};
   render();
@@ -1955,19 +2179,28 @@ function viewVendas(){
 var fotoCache={},memF={},idb=null;
 function fotoDB(){
   return new Promise(function(res,rej){
-    if(idb)return res(idb);
-    try{var rq=indexedDB.open('bipou-fotos',3);rq.onupgradeneeded=function(){var d=rq.result;if(!d.objectStoreNames.contains('fotos'))d.createObjectStore('fotos',{keyPath:'id'});if(!d.objectStoreNames.contains('etiquetas'))d.createObjectStore('etiquetas',{keyPath:'id'});if(!d.objectStoreNames.contains('hist'))d.createObjectStore('hist',{keyPath:'id'});if(!d.objectStoreNames.contains('vendas'))d.createObjectStore('vendas',{keyPath:'id'});};rq.onblocked=function(){toast('Feche as outras abas do Skannio para concluir a atualização.');};rq.onsuccess=function(){idb=rq.result;idb.onversionchange=function(){idb.close();idb=null;};res(idb);};rq.onerror=function(){rej(rq.error);};}catch(e){rej(e);}
+    if(idb)return res(idb);var nomeDB=DBN;
+    try{var rq=indexedDB.open(DBN,4);rq.onupgradeneeded=function(){var d=rq.result;if(!d.objectStoreNames.contains('fotos'))d.createObjectStore('fotos',{keyPath:'id'});if(!d.objectStoreNames.contains('etiquetas'))d.createObjectStore('etiquetas',{keyPath:'id'});if(!d.objectStoreNames.contains('hist'))d.createObjectStore('hist',{keyPath:'id'});if(!d.objectStoreNames.contains('vendas'))d.createObjectStore('vendas',{keyPath:'id'});if(!d.objectStoreNames.contains('sync'))d.createObjectStore('sync',{keyPath:'id'});};rq.onblocked=function(){toast('Feche as outras abas do Skannio para concluir a atualização.');};rq.onsuccess=function(){var b=rq.result;b.onversionchange=function(){b.close();if(idb===b)idb=null;};if(nomeDB===DBN)idb=b;res(b);};rq.onerror=function(){rej(rq.error);};}catch(e){rej(e);}
   });
 }
 function fotoPut(id,url){
-  fotoCache[id]=url;
+  fotoCache[id]=url;if(NV)S.fup.push(id);
   return fotoDB().then(function(db){return new Promise(function(res,rej){var tx=db.transaction('fotos','readwrite');tx.objectStore('fotos').put({id:id,url:url});tx.oncomplete=res;tx.onerror=function(){rej(tx.error);};});}).catch(function(){memF[id]=url;});
 }
-function fotoGet(id){
+function fotoLocal(id){
   if(fotoCache[id])return Promise.resolve(fotoCache[id]);
   return fotoDB().then(function(db){return new Promise(function(res){var rq=db.transaction('fotos').objectStore('fotos').get(id);rq.onsuccess=function(){var u=rq.result?rq.result.url:(memF[id]||'');if(u)fotoCache[id]=u;res(u);};rq.onerror=function(){res(memF[id]||'');};});}).catch(function(){return memF[id]||'';});
 }
-function fotoDelId(id){delete fotoCache[id];delete memF[id];fotoDB().then(function(db){db.transaction('fotos','readwrite').objectStore('fotos').delete(id);}).catch(function(){});}
+function fotoGet(id){
+  return fotoLocal(id).then(function(u){
+    if(u||!NV)return u;
+    return sb.storage.from('fotos').download(NV.loja+'/'+id+'.jpg').then(function(x){
+      if(x.error||!x.data)return '';
+      return new Promise(function(res){var r=new FileReader();r.onload=function(){var v=String(r.result);if(!/^data:image\/jpeg;base64,/.test(v)){res('');return;}fotoCache[id]=v;arqPut('fotos',[{id:id,url:v}]).catch(function(){});res(v);};r.onerror=function(){res('');};r.readAsDataURL(x.data);});
+    }).catch(function(){return '';});
+  });
+}
+function fotoDelId(id){S.fup=S.fup.filter(function(f){return f!==id;});delete fotoCache[id];delete memF[id];fotoDB().then(function(db){db.transaction('fotos','readwrite').objectStore('fotos').delete(id);}).catch(function(){});}
 function shrink(file){
   return new Promise(function(res,rej){
     var u=URL.createObjectURL(file),im=new Image();
@@ -2067,6 +2300,7 @@ function render(){
   var fn={hoje:viewHoje,bip:viewBip,gaiolas:viewGaiolas,pedidos:viewPedidos,etq:viewEtq,fechar:viewFechar,hist:viewHist,dev:viewDev,est:viewEst,vendas:viewVendas,int:viewInt,users:viewUsers,conta:viewConta}[ui.view];
   $('#view').innerHTML=(ui.semEspaco?'<div class="alert" role="alert">O Skannio não está salvando: o armazenamento deste navegador está cheio ou bloqueado. A última ação foi desfeita. <button class="btn sm" data-act="bk-down">Baixar cópia de segurança</button></div>':'')+(S.sample&&ui.view!=='conta'?'<div class="banner"><span>Você está vendo dados de exemplo.</span>'+(me.perfil==='admin'?'<button class="btn sm" data-act="empty-ask-top">Apagar e começar do zero</button>':'')+'</div>':'')+fn();
   if(AFTER[ui.view])AFTER[ui.view]();
+  $('#sidefoot').textContent=NV?NV.lojaNome+'. Os dados ficam na conta da loja.':'Os dados ficam salvos neste aparelho.';nvPinta();
   $('#sndBtn').textContent=S.sound?'Som ligado':'Som desligado';
   $('#sndBtn').setAttribute('aria-pressed',String(S.sound));
   $('#tvBtn').hidden=!(me.perfil==='admin'||me.perfil==='galpao');
@@ -2144,26 +2378,93 @@ function showLogin(){
   closeTV();me=null;
   paintMascot();
   $('#shell').hidden=true;$('#tabbar').hidden=true;fechaPainel();document.body.classList.remove('foco');$('#login').hidden=false;
-  var first=users.length===0;
-  $('#lcard').innerHTML=first
-   ?'<div><h1 class="disp">Crie o administrador</h1><p class="hint" style="margin-top:6px">É a conta que cadastra a equipe e fecha o dia.</p></div>'
-    +'<form id="setupForm" data-form="setup" novalidate>'
-    +'<label class="field"><span>Seu nome</span><input id="s_nome" type="text" autocomplete="name" maxlength="40"></label>'
-    +'<label class="field"><span>Usuário (para entrar)</span><input id="s_login" type="text" autocomplete="username" autocapitalize="none" maxlength="24" placeholder="ex.: joao"></label>'
-    +'<div class="pw2"><label class="field"><span>Senha</span><input id="s_pw" type="password" autocomplete="new-password" aria-describedby="pwh"></label>'
-    +'<label class="field"><span>Repita a senha</span><input id="s_pw2" type="password" autocomplete="new-password"></label></div><p class="hint" id="pwh" style="margin-top:-6px">Use 6 caracteres ou mais.</p>'
-    +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Criar e entrar</button></form>'
-   :'<h1 class="disp">Entrar</h1>'
-    +'<form id="loginForm" data-form="login" novalidate>'
-    +'<label class="field"><span>Usuário</span><input id="l_user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>'
-    +'<label class="field"><span>Senha</span><span class="pw"><input id="l_pw" type="password" autocomplete="current-password"><button class="btn" type="button" data-act="showpw">Mostrar</button></span></label>'
-    +'<div id="l_err" class="err" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">Entrar</button></form>'
-    ;
-  $('#lnote').textContent=first?'Os dados ficam salvos só neste navegador.':'Esqueceu a senha? O administrador troca em Usuários.';
-  var f=$(first?'#s_nome':'#l_user');if(f)f.focus();
+  if(!sb||(ui.lg==null&&users.length))ui.lg='local';
+  if(ui.lg==null)ui.lg='entrar';
+  if(ui.lg==='local'&&!users.length)ui.lg='localNovo';
+  var cod='';try{cod=localStorage.getItem('skannio.codigo')||'';}catch(e){}
+  function c(r,id,tipo,x){return '<label class="field"><span>'+r+'</span><input id="'+id+'" type="'+tipo+'" '+(x||'')+'></label>';}
+  function b(t){return '<div id="l_err" class="err" role="alert" hidden></div><button class="btn pri" type="submit" id="l_btn" style="padding:13px">'+t+'</button></form>';}
+  function vai(l,t){return '<button class="lk" type="button" data-act="lg" data-v="'+l+'">'+t+'</button>';}
+  var pwc='<label class="field"><span>Senha</span><span class="pw"><input id="l_pw" type="password" autocomplete="current-password"><button class="btn" type="button" data-act="showpw">Mostrar</button></span></label>';
+  var T={
+    entrar:'<h1 class="disp">Entrar</h1><form data-form="nvlogin" novalidate>'+c('E-mail ou usuário','l_user','text','autocomplete="username" autocapitalize="none" spellcheck="false"')
+      +'<div id="l_codw">'+c('Código da loja','l_cod','text','autocapitalize="none" spellcheck="false" autocomplete="off" maxlength="30" value="'+esc(cod)+'"')+'<p class="hint" style="margin-top:4px">Só para quem entra com usuário. O administrador vê o código em Usuários.</p></div>'+pwc+b('Entrar')
+      +'<div class="lks">'+vai('criar','Criar conta da loja')+vai('esqueci','Esqueci a senha')+vai('local','Usar só neste aparelho')+'</div>',
+    criar:'<div><h1 class="disp">Crie a conta da loja</h1><p class="hint" style="margin-top:6px">Você será o administrador. Depois adiciona a equipe.</p></div><form data-form="nvcriar" novalidate>'+c('Nome da loja','n_loja','text','autocomplete="organization" maxlength="60"')+c('Seu nome','n_nome','text','autocomplete="name" maxlength="40"')+c('E-mail','n_email','email','autocomplete="email" autocapitalize="none"')+c('Senha','n_pw','password','autocomplete="new-password"')+'<p class="hint" style="margin-top:-6px">Use 8 caracteres ou mais.</p>'+levaHTML()+b('Criar conta')+'<div class="lks">'+vai('entrar','Já tenho conta')+vai('local','Usar só neste aparelho')+'</div>',
+    loja:'<div><h1 class="disp">Falta criar a loja</h1><p class="hint" style="margin-top:6px">Sua conta está pronta. Dê um nome à loja para começar.</p></div><form data-form="nvloja" novalidate>'+c('Nome da loja','n_loja','text','maxlength="60"')+c('Seu nome','n_nome','text','maxlength="40"')+levaHTML()+b('Começar')+'<div class="lks">'+vai('entrar','Entrar com outra conta')+'</div>',
+    esqueci:'<div><h1 class="disp">Recuperar senha</h1><p class="hint" style="margin-top:6px">Para a conta do administrador, com e-mail. Quem entra com usuário pede a troca ao administrador.</p></div><form data-form="nvesqueci" novalidate>'+c('E-mail','n_email','email','autocomplete="email" autocapitalize="none"')+b('Enviar link')+'<div class="lks">'+vai('entrar','Voltar')+'</div>',
+    nova:'<h1 class="disp">Nova senha</h1><form data-form="nvnova" novalidate>'+c('Nova senha','n_pw','password','autocomplete="new-password"')+'<p class="hint" style="margin-top:-6px">Use 8 caracteres ou mais.</p>'+b('Salvar e entrar'),
+    localNovo:'<div><h1 class="disp">Crie o administrador</h1><p class="hint" style="margin-top:6px">Este modo guarda tudo só neste navegador e serve para testar. Para usar em mais de um aparelho, crie a conta da loja.</p></div><form id="setupForm" data-form="setup" novalidate>'+c('Seu nome','s_nome','text','autocomplete="name" maxlength="40"')+c('Usuário (para entrar)','s_login','text','autocomplete="username" autocapitalize="none" maxlength="24" placeholder="ex.: joao"')
+      +'<div class="pw2">'+c('Senha','s_pw','password','autocomplete="new-password" aria-describedby="pwh"')+c('Repita a senha','s_pw2','password','autocomplete="new-password"')+'</div><p class="hint" id="pwh" style="margin-top:-6px">Use 6 caracteres ou mais.</p>'+b('Criar e entrar')+(sb?'<div class="lks">'+vai('criar','Criar conta da loja')+vai('entrar','Entrar na conta da loja')+'</div>':''),
+    local:'<h1 class="disp">Entrar</h1><form id="loginForm" data-form="login" novalidate>'+c('Usuário','l_user','text','autocomplete="username" autocapitalize="none" spellcheck="false"')+pwc+b('Entrar')+(sb?'<div class="lks">'+vai('criar','Criar conta da loja')+vai('entrar','Entrar na conta da loja')+'</div>':'')
+  };
+  $('#lcard').innerHTML=T[ui.lg];
+  $('#lnote').textContent={entrar:'Os mesmos dados em todos os aparelhos da loja.',criar:'Os mesmos dados em todos os aparelhos da loja.',local:'Os dados ficam salvos só neste navegador.',localNovo:'Os dados ficam salvos só neste navegador.'}[ui.lg]||'Sua loja, em qualquer aparelho.';
+  if(ui.lg==='loja'&&ui.meta0){$('#n_loja').value=ui.meta0.loja||'';$('#n_nome').value=ui.meta0.nome||'';}
+  codVis();
+  var f=$('#lcard input');if(f)f.focus();
+}
+function levaHTML(){return KEY==='expedicao.web.v1'&&S.sample===false&&(S.orders.length||S.products.length||S.history.length||S.sales.length)?'<label class="interest"><input type="checkbox" id="n_leva" checked> Levar os dados deste aparelho para a conta</label>':'';}
+function codVis(){var w=$('#l_codw'),u=$('#l_user');if(w)w.hidden=!u.value.trim()||u.value.indexOf('@')>=0;}
+function nvMsg(e){
+  var m=(e&&(e.code||'')+' '+(e.message||''))||'';
+  if(/invalid_credentials|invalid login/i.test(m))return 'E-mail, usuário ou senha incorretos.';
+  if(/email_not_confirmed/i.test(m))return 'Confirme seu e-mail pelo link que enviamos e entre de novo.';
+  if(/user_already|already registered/i.test(m))return 'Já existe uma conta com esse e-mail. Use Já tenho conta.';
+  if(/rate_limit|429/i.test(m))return 'Muitas tentativas. Aguarde alguns minutos.';
+  if(/weak_password/i.test(m))return 'Escolha uma senha mais difícil.';
+  if(/not_authorized|email_address_invalid|validate email/i.test(m))return 'Não conseguimos enviar mensagem para esse e-mail. Confira o endereço ou use outro.';
+  if(/fetch|network|load failed/i.test(m))return 'Sem conexão com o servidor. Verifique a internet.';
+  return 'Não foi possível concluir. Tente de novo.';
+}
+function nvEnvia(p){var b=$('#l_btn');if(b)b.disabled=true;p.catch(function(e){if(e&&e.name==='SaveError')return;if(window.console)console.warn('Skannio acesso',e&&(e.code||''),e&&e.message);showErr('#l_err',e&&e.pt?e.pt:nvMsg(e));}).then(function(){var b=$('#l_btn');if(b)b.disabled=false;});}
+function ptErr(t){var e=new Error(t);e.pt=t;return e;}
+function ok_(x){if(x.error)throw x.error;return x.data;}
+/* Depois do login: abre a loja da pessoa, ou cria a primeira. */
+function nvAbre(user,cria){
+  return sb.rpc('minha_conta').then(ok_).then(function(c){
+    if(c)return nvEntra(c);
+    var m=(user&&user.user_metadata)||{};
+    if(!cria){ui.meta0=m;ui.lg='loja';showLogin();return;}
+    return (cria.leva?dadosLocais():Promise.resolve(null)).then(function(d){
+      return sb.rpc('criar_loja',{p_loja:cria.loja,p_nome:cria.nome}).then(ok_).then(function(){return sb.rpc('minha_conta');}).then(ok_).then(function(c2){return nvEntra(c2,d);});
+    });
+  });
+}
+function nvForm(kind){
+  function v(id){var e=$('#'+id);return e?e.value.trim():'';}
+  function leva(){var e=$('#n_leva');return !!(e&&e.checked);}
+  var pw=($('#n_pw')||$('#l_pw')||{}).value||'';
+  if(kind==='nvlogin'){
+    var u=v('l_user').toLowerCase(),em=u;
+    if(!u||!pw){showErr('#l_err','Informe quem você é e a senha.');return;}
+    if(u.indexOf('@')<0){var cd=v('l_cod').toLowerCase();if(!cd){showErr('#l_err','Informe o código da loja.');return;}em=u+'.'+cd+'@'+DOM;}
+    nvEnvia(sb.auth.signInWithPassword({email:em,password:pw}).then(ok_).then(function(d){return nvAbre(d.user);}));return;
+  }
+  if(kind==='nvesqueci'){
+    if(!/@/.test(v('n_email'))){showErr('#l_err','Informe o e-mail.');return;}
+    nvEnvia(sb.auth.resetPasswordForEmail(v('n_email'),{redirectTo:location.origin+location.pathname}).then(ok_).then(function(){ui.lg='entrar';showLogin();toast('Se houver uma conta com esse e-mail, o link chega em instantes.');}));return;
+  }
+  if(kind==='nvnova'){
+    if(pw.length<8){showErr('#l_err','A senha precisa de ao menos 8 caracteres.');return;}
+    nvEnvia(sb.auth.updateUser({password:pw}).then(ok_).then(function(d){ui.lg='entrar';return nvAbre(d.user);}));return;
+  }
+  var loja=v('n_loja'),nome=v('n_nome');
+  if(loja.length<2){showErr('#l_err','Informe o nome da loja.');return;}
+  if(nome.length<2){showErr('#l_err','Informe seu nome.');return;}
+  if(kind==='nvloja'){nvEnvia(nvAbre(null,{loja:loja,nome:nome,leva:leva()}));return;}
+  if(!/^\S+@\S+\.\S+$/.test(v('n_email'))){showErr('#l_err','Informe um e-mail válido.');return;}
+  if(pw.length<8){showErr('#l_err','A senha precisa de ao menos 8 caracteres.');return;}
+  var lv=leva();
+  nvEnvia(sb.auth.signUp({email:v('n_email'),password:pw,options:{data:{loja:loja,nome:nome},emailRedirectTo:location.origin+location.pathname}}).then(ok_).then(function(d){
+    if(d.session)return nvAbre(d.user,{loja:loja,nome:nome,leva:lv});
+    if(d.user&&d.user.identities&&!d.user.identities.length)throw ptErr('Já existe uma conta com esse e-mail. Use Já tenho conta.');
+    ui.lg='entrar';showLogin();$('#l_user').value=v0;codVis();toast('Enviamos um link para o seu e-mail. Confirme e entre aqui.');
+  }));
+  var v0=v('n_email');
 }
 function enterApp(u){
-  me=u;sessSet(u.id);
+  me=u;if(!NV)sessSet(u.id);
   paintMascot();$('#login').hidden=true;$('#shell').hidden=false;
   ui.view=allowed('hoje')?'hoje':'bip';ui.sub={};ui.undo=null;ui.chk=null;ui.imp=null;ui.csv='';ui.confirm=null;ui.userAct=null;ui.q='';ui.st='';ui.res=null;freshModels();
   render();
@@ -2195,14 +2496,22 @@ function doSetup(){
   $('#l_btn').disabled=true;
   makeUser(nome,l,pw,'admin').then(function(u){users=[u];saveUsers();enterApp(u);}).catch(function(){$('#l_btn').disabled=false;showErr('#l_err','Este navegador não permite criar o acesso seguro. Abra o link em outro navegador.');});
 }
-function logout(){sessSet(null);ui.res=null;showLogin();}
+function logout(){if(NV){nvPedeSaida();return;}sessSet(null);ui.res=null;showLogin();}
 
+function nvPedeSaida(){
+  sincroniza().then(function(){var n=pendentes();if(!n){nvSai();return;}
+    abrePainel('Sair agora?','<p>'+n+(n===1?' mudança ainda não foi enviada':' mudanças ainda não foram enviadas')+'. Se outra pessoa entrar neste aparelho, '+(n===1?'ela se perde':'elas se perdem')+'.</p><div class="acts"><button class="btn pri" data-act="painel-x">Continuar aqui</button><button class="btn bad" data-act="nvsai">Sair mesmo assim</button></div>');});
+}
 /* ---------- Eventos ---------- */
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;
   var a=b.getAttribute('data-act'),v=b.getAttribute('data-v');
   if(a==='showpw'){var i=$('#l_pw');i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'Mostrar':'Ocultar';return;}
+  if(a==='lg'){ui.lg=v;showLogin();return;}
   if(!me)return;
+  if(a==='nvsai'){nvSai();return;}
+  if(a==='nvsinc'){nvErro='';nvAgenda(1);toast('Sincronizando');return;}
+  if(a==='nvzera'&&NV&&me.perfil==='admin'){if($('#zeraTxt').value.trim().toUpperCase()!=='APAGAR'){toast('Digite APAGAR para confirmar.');return;}sb.rpc('zera_loja').then(function(x){if(x.error){toast('Não foi possível apagar. Verifique a internet.');return;}ui.confirm=null;fechaPainel();nvAgenda(1);toast('Dados da loja apagados.');});return;}
   if(a==='logout'){logout();return;}
   if(a==='painel-x'){fechaPainel();return;}
   if(a==='mais'){painelMais();return;}
@@ -2309,6 +2618,7 @@ document.addEventListener('click',function(e){
   if(a==='user-del-do'){
     var id=b.getAttribute('data-id'),u=users.filter(function(x){return x.id===id;})[0];
     if(!u||u.id===me.id)return;
+    if(NV){equipeChama({acao:'remover',id:id}).then(function(){ui.userAct=null;toast('Usuário removido');return equipeCarrega();}).catch(function(e){toast(e.message);});return;}
     users=users.filter(function(x){return x.id!==id;});saveUsers();ui.userAct=null;render();toast('Usuário removido');return;
   }
 });
@@ -2347,6 +2657,7 @@ document.addEventListener('input',function(e){
   if(t.id==='eq'){ui.eq=t.value;etqRefresh(true);return;}
   if(t.id==='eoq'){ui.oq=t.value;eoRefresh(true);return;}
   if(t.id==='eloja'){S.loja=t.value;save();var pv=$('#eprev');if(pv)pv.innerHTML=etqPrevHTML();return;}
+  if(t.id==='l_user')codVis();
   if(setModel(t))return;
   if(t.id==='fq'){ui.fq=t.value;refreshRows();return;}
   if(t.id==='q'){ui.q=t.value;var r=rowsHTML();$('#tbody').innerHTML=r.html;$('#cnt').textContent=cntPed(r.total);}
@@ -2360,6 +2671,7 @@ document.addEventListener('submit',function(e){
   var f=e.target,kind=f.getAttribute('data-form'),id=f.id;
   if(kind==='login'){doLogin();return;}
   if(kind==='setup'){doSetup();return;}
+  if(/^nv/.test(kind||'')){nvForm(kind);return;}
   if(!me)return;
   if(id==='scanForm'){var i=$('#scanIn');var v=i.value;i.value='';scan(v);focusScan();return;}
   if(id==='entForm'||id==='vndForm'||id==='devForm'){
@@ -2398,7 +2710,7 @@ document.addEventListener('submit',function(e){
     if(rep==='bloqueia'){ui.res2={tone:'bad',title:'Já registrada',big:'Pedido '+d.pedido.trim(),lines:['Todas as unidades deste produto já voltaram.','Veja o registro na aba Fila.']};fb('bad');render();return;}
     if(rep==='confirma'&&ui.confirm!=='devrep'){ui.confirm='devrep';ui.res2={tone:'warn',title:'Pode ser repetida',big:'Pedido '+d.pedido.trim(),lines:['Já existe uma devolução deste pedido e produto.','Se for outra unidade, registre de novo para confirmar.']};fb('warn');render();return;}
     ui.confirm=null;
-    var rt={id:'D'+Date.now().toString(36).toUpperCase(),ts:Date.now(),pedido:(d.pedido||'').trim(),codigo:d.codigo||'',canal:d.canal,sku:pr?pr.sku:'',produto:pr?pr.nome:((d.livre||'').trim()||'Produto não cadastrado'),motivo:d.motivo,condicao:d.condicao,destino:d.destino,obs:(d.obs||'').trim(),valor:pr?pr.preco:0,status:d.destino==='analise'?'Em análise':'Concluída',fotos:ui.devFotos.slice(),op:me.nome};
+    var rt={id:'D'+rid().toUpperCase(),ts:Date.now(),pedido:(d.pedido||'').trim(),codigo:d.codigo||'',canal:d.canal,sku:pr?pr.sku:'',produto:pr?pr.nome:((d.livre||'').trim()||'Produto não cadastrado'),motivo:d.motivo,condicao:d.condicao,destino:d.destino,obs:(d.obs||'').trim(),valor:pr?pr.preco:0,status:d.destino==='analise'?'Em análise':'Concluída',fotos:ui.devFotos.slice(),op:me.nome};
     S.returns.unshift(rt);
     if(rt.destino==='estoque'&&rt.sku)mov('devolucao',rt.sku,1,rt.id);
     save();ui.dev=newDev();ui.devFotos=[];
@@ -2411,6 +2723,10 @@ document.addEventListener('submit',function(e){
     if(nome.length<2){showErr('#nu_err','Informe o nome.');return;}
     if(!validLogin(l)){showErr('#nu_err','Usuário: 3 a 24 caracteres, só letras minúsculas, números, ponto, hífen ou sublinhado.');return;}
     if(users.some(function(u){return u.login===l;})){showErr('#nu_err','Já existe um usuário com esse nome de acesso.');return;}
+    if(NV){
+      if(pw.length<8){showErr('#nu_err','A senha precisa de ao menos 8 caracteres.');return;}
+      equipeChama({acao:'criar',nome:nome,login:l,senha:pw,perfil:pf}).then(function(){ui.sub.users='e';equipe=null;render();toast('Usuário '+l+' criado');}).catch(function(e){showErr('#nu_err',e.message);});return;
+    }
     if(pw.length<6){showErr('#nu_err','A senha precisa de ao menos 6 caracteres.');return;}
     makeUser(nome,l,pw,pf).then(function(u){users.push(u);saveUsers();ui.sub.users='e';render();toast('Usuário '+l+' criado');});
     return;
@@ -2418,6 +2734,7 @@ document.addEventListener('submit',function(e){
   if(kind==='userpw'&&me.perfil==='admin'){
     var uid=f.getAttribute('data-id'),np=$('#npw').value,uu=users.filter(function(x){return x.id===uid;})[0];
     if(!uu)return;
+    if(NV){if(np.length<8){toast('A senha precisa de ao menos 8 caracteres.');return;}equipeChama({acao:'senha',id:uid,senha:np}).then(function(){ui.userAct=null;render();toast('Senha de '+uu.nome+' alterada');}).catch(function(e){toast(e.message);});return;}
     if(np.length<6){toast('A senha precisa de ao menos 6 caracteres.');return;}
     var salt=newSalt();hashPw(np,salt).then(function(h){uu.salt=salt;uu.hash=h;saveUsers();ui.userAct=null;render();toast('Senha de '+uu.nome+' alterada');});
     return;
@@ -2426,6 +2743,10 @@ document.addEventListener('submit',function(e){
     var old=$('#mp_old').value,n1=$('#mp_new').value,n2=$('#mp_new2').value;
     if(n1.length<6){showErr('#mp_err','A nova senha precisa de ao menos 6 caracteres.');return;}
     if(n1!==n2){showErr('#mp_err','As senhas novas não conferem.');return;}
+    if(NV){
+      if(n1.length<8){showErr('#mp_err','A nova senha precisa de ao menos 8 caracteres.');return;}
+      sb.auth.getUser().then(ok_).then(function(d){return sb.auth.signInWithPassword({email:d.user.email,password:old});}).then(function(x){if(x.error)throw ptErr(/invalid/i.test(x.error.message)?'A senha atual está incorreta.':nvMsg(x.error));return sb.auth.updateUser({password:n1}).then(ok_);}).then(function(){render();toast('Senha alterada');}).catch(function(e){showErr('#mp_err',e.pt||nvMsg(e));});return;
+    }
     hashPw(old,me.salt).then(function(h){
       if(h!==me.hash){showErr('#mp_err','A senha atual está incorreta.');return;}
       var salt=newSalt();
@@ -2442,7 +2763,7 @@ document.addEventListener('keydown',function(e){
   }
 });
 window.addEventListener('storage',function(e){
-  if(e.key===UKEY){
+  if(e.key===UKEY&&!NV){
     users=loadUsers();
     if(me){var still=users.filter(function(u){return u.id===me.id;})[0];if(!still){logout();return;}me=still;}
     else if($('#login')&&!$('#login').hidden){showLogin();}
@@ -2450,12 +2771,12 @@ window.addEventListener('storage',function(e){
   }
   if(e.key!==KEY||!e.newValue||!me)return;
   try{var velho=S;S=arruma(JSON.parse(e.newValue));S.history=S.history.concat(velho.history.filter(function(h){return !S.history.some(function(x){return x.id===h.id;});}));S.sales=S.sales.concat(velho.sales.filter(function(v){return !S.sales.some(function(x){return x.id===v.id;});}));}catch(x){return;}
-  arqLoad();
+  arqLoad();if(NV)nvAgenda();
   renderTV();
   var busy=/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'');
   if(ui.view==='bip')updateBip();else if(['hoje','gaiolas','fechar','int','dev','est','vendas'].indexOf(ui.view)>=0&&!ui.confirm&&!busy)render();
 });
-function net(){var on=navigator.onLine!==false;var el=$('#net');el.className='pill'+(on?'':' off');el.lastChild.textContent=on?'Online':'Sem internet, salvando neste aparelho';}
+function net(){if(NV){nvPinta();return;}var on=navigator.onLine!==false;var el=$('#net');el.className='pill'+(on?'':' off');el.lastChild.textContent=on?'Online':'Sem internet, salvando neste aparelho';}
 window.addEventListener('online',net);window.addEventListener('offline',net);
 window.addEventListener('hashchange',function(){if(me&&location.hash==='#tv')openTV();});
 
@@ -2470,6 +2791,14 @@ $('#painel').addEventListener('click',function(e){if(e.target===this)fechaPainel
 net();
 users=loadUsers();
 arqLoad().then(function(){if(me&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||''))render();else if(me&&['hoje','hist','vendas'].indexOf(ui.view)>=0)render();});
+if(sb)sb.auth.onAuthStateChange(function(ev){if(ev==='PASSWORD_RECOVERY')setTimeout(function(){if(NV)nvSai0();ui.lg='nova';showLogin();},0);});
+function nvSai0(){clearTimeout(nvT);NV=null;nvLider=false;if(nvSolta){nvSolta();nvSolta=null;}usaModo(false);}
+var nv0=null;try{nv0=JSON.parse(localStorage.getItem(NVK));}catch(e){}
+if(sb&&nv0&&nv0.uid){
+  NV=nv0;usaModo(true);arqLoad().then(function(){if(NV){if(me&&['hoje','hist','vendas'].indexOf(ui.view)>=0)render();nvLiga();}});
+  /* Entra com o que está guardado, mesmo sem internet. O servidor confere a sessão em cada conversa. */
+  enterApp(nvEu());return;
+}
 var sid=sessGet(),su=sid?users.filter(function(u){return u.id===sid;})[0]:null;
 if(su)enterApp(su);else showLogin();
 })();
