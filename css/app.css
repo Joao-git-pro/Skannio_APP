@@ -604,10 +604,10 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
   main{padding:18px 16px 104px}
   .noBip .banner{display:none}
   .ph{margin-bottom:12px}
-  .tabbar:not([hidden]){position:fixed;inset:auto 0 0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card);border-top:2px solid var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
-  .tabbar button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:60px;background:none;border:0;padding:4px 2px;font-size:12.5px;font-weight:600;color:var(--muted);min-width:0}
+  .tabbar:not([hidden]){position:fixed;inset:auto 0 0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);background:var(--card);border-top:2px solid var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .tabbar button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:60px;background:none;border:0;padding:4px 2px;font-size:clamp(12px,3.4vw,12.5px);font-weight:600;color:var(--muted);min-width:0}
   .tabbar button[aria-current]{color:var(--ink);font-weight:800}
-  .tabbar button[aria-current] span{background:var(--lime);color:var(--on-lime);padding:0 6px;border-radius:2px}
+  .tabbar button[aria-current] span{background:var(--lime);color:var(--on-lime);padding:0 4px;border-radius:2px}
   .toast{bottom:84px}
 }
 @media (max-width:640px){
