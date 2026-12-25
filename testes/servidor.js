@@ -38,7 +38,7 @@ module.exports = async banco => {
         const c = await como(uid, 'select public.minha_conta() v'); if (!c || c.perfil !== 'admin') return fim({ erro: 'Só o administrador pode mudar a equipe.' }, 403);
         if (corpo.acao === 'criar') { const x = await novo(`${corpo.login}.${c.codigo}@equipe.skannio.invalid`, corpo.senha); 
           try { await db.query('insert into public.membros(loja_id,user_id,nome,login,papel,acessos) values($1,$2,$3,$4,$5,$6)', [c.loja, x.id, corpo.nome, corpo.login, corpo.perfil, corpo.acessos || null]); }
-          catch (e) { delete users[x.email]; await db.query('delete from auth.users where id=$1', [x.id]); return fim({ erro: /limite_usuarios/.test(e.message) ? 'Seu plano não permite mais pessoas.' : e.message }, 400); }
+          catch (e) { delete users[x.email]; await db.query('delete from auth.users where id=$1', [x.id]); return fim({ erro: /limite_usuarios/.test(e.message) ? 'Seu plano permite 3 pessoas. Remova alguém ou mude de plano.' : e.message }, 400); }
         }
         const alvo = Object.values(users).find(x => x.id === corpo.id);
         if (corpo.acao === 'senha') alvo.pw = corpo.senha;
@@ -57,5 +57,5 @@ module.exports = async banco => {
       fim({ message: 'não achei' }, 404);
     } catch (e) { fim({ message: e.message }, 400); }
   }).listen(0);
-  return { url: `http://localhost:${srv.address().port}`, db, fotos, novo, fecha: async () => { srv.closeAllConnections(); srv.close(); await db.end(); } };
+  return { url: `http://localhost:${srv.address().port}`, db, fotos, novo, sessao, fecha: async () => { srv.closeAllConnections(); srv.close(); await db.end(); } };
 };

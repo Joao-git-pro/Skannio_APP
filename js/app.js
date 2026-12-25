@@ -818,6 +818,8 @@ var TIPOS={produto:['products','sku'],pedido:['orders','id'],devolucao:['returns
   cliente:['clientes','id'],orcamento:['orcs','id'],venda_ped:['pvendas','id'],caixa:['caixas','id'],lanc:['lancs','id'],transf:['transf','id']};
 /* Link de e-mail vencido ou já usado volta com o erro no endereço; lê antes de a biblioteca limpar. */
 var LINK_ERRO=/[#&]error_code=/.test(location.hash);
+/* Volta do e-mail de confirmação do cadastro: a sessão já vem pronta no link. */
+var LINK_CAD=/[#&]access_token=/.test(location.hash)&&/[#&]type=signup(&|$)/.test(location.hash);
 if(window.supabase){
   if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&window.SKANNIO_NUVEM){NV_URL=window.SKANNIO_NUVEM;}
   try{sb=window.supabase.createClient(NV_URL,NV_KEY,{auth:{storageKey:'skannio.sessao.nuvem'}});}catch(e){sb=null;}
@@ -2202,7 +2204,7 @@ function nvForm(kind){
   nvEnvia(sb.auth.signUp({email:v('n_email'),password:pw,options:{data:{loja:loja,nome:nome},emailRedirectTo:location.origin+location.pathname}}).then(ok_).then(function(d){
     if(d.session)return nvAbre(d.user,{loja:loja,nome:nome,leva:lv});
     if(d.user&&d.user.identities&&!d.user.identities.length)throw ptErr('Já existe uma conta com esse e-mail. Use Já tenho conta.');
-    ui.lg='entrar';showLogin();$('#l_user').value=v0;codVis();toast('Enviamos um link para o seu e-mail. Confirme e entre aqui.');
+    ui.lg='entrar';showLogin();$('#l_user').value=v0;codVis();toast('Enviamos um link para o seu e-mail. Abra o link para entrar.');
   }));
   var v0=v('n_email');
 }
@@ -3806,6 +3808,10 @@ inicio();
   history.replaceState(null,'',location.pathname);
   if(NV)nvSai0();ui.conv={h:m[1],t:m[2]};ui.lg='convite';showLogin();
 })();
+if(LINK_CAD&&sb&&!me)nvEnvia(sb.auth.getSession().then(ok_).then(function(d){
+  if(!d.session)return;var m=d.session.user.user_metadata||{};history.replaceState(null,'',location.pathname);
+  return nvAbre(d.session.user,m.loja&&m.nome?{loja:m.loja,nome:m.nome,leva:false}:null).then(function(){if(me)toast('E-mail confirmado. Sua loja está pronta.');});
+}));
 if(LINK_ERRO){history.replaceState(null,'',location.pathname);if(!me){ui.lg='esqueci';showLogin();showErr('#l_err','Este link venceu ou já foi usado. Peça um novo.');}}
 
 /* ---------- App instalável (PWA) ---------- */
