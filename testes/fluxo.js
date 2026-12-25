@@ -206,7 +206,7 @@ caso('loja nova vê os primeiros passos até terminar ou esconder', async p => {
   await p.evaluate(() => { for (const a of ['empty-ask-top', 'empty-do']) { const b = document.createElement('button'); b.dataset.act = a; document.body.append(b); b.click(); b.remove(); } });
   await vai(p, 'hoje'); assert.match(await p.textContent('#view h1'), /Comece por aqui/); assert.equal(await p.locator('.passos li').count(), 4);
   await importa(p, 'pedido;canal;produto;codigo;coleta\nX1;Outro;Vaso;BR111111111111;G9'); await confirma(p); await vai(p, 'hoje');
-  assert.match(await p.textContent('.guia'), /2 de 4/); assert.equal(await p.locator('.passos .ok').count(), 2);
+  assert.match(await p.textContent('.guia'), /1 de 4/); assert.equal(await p.locator('.passos .ok').count(), 1);
   await p.click('[data-act=guia-x]'); assert.equal(await p.locator('.guia').count(), 0);
 });
 caso('painel de TV anuncia a gaiola completa', async p => {

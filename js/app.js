@@ -513,7 +513,7 @@ function atrasados(){var h=startOfDay(Date.now());return ativos().filter(functio
 var guiaK='skannio.guia',guiaPediu=false;
 function passos(){
   return [{ok:S.products.length,t:'Cadastre os produtos',d:'Com código de barras, preço e saldo. Assim a conferência baixa o estoque sozinha.',b:'Cadastrar produto',v:'est',s:'n'},
-    {ok:Object.keys(S.connLog||{}).length,t:'Ligue seus canais de venda',d:'Mercado Livre, Shopee, Magalu, loja virtual ou seu ERP.',b:'Ver integrações',v:'int',s:'c'},
+    {ok:Object.keys(S.connLog||{}).some(function(k){return k!=='csv';}),t:'Ligue seus canais de venda',d:'Mercado Livre, Shopee, Magalu, loja virtual ou seu ERP.',b:'Ver integrações',v:'int',s:'c'},
     {ok:S.orders.length||S.history.length,t:'Importe os pedidos do dia',d:'Cole ou carregue a planilha do seu ERP.',b:'Importar pedidos',v:'pedidos',s:'imp',p:1},
     {ok:users.length>1,t:'Crie os acessos da equipe',d:'Escritório imprime, galpão confere.',b:'Adicionar pessoa',v:'users',s:'n',eq:1}].filter(function(x){return allowed(x.v)&&(!x.eq||me.perfil==='admin');});
 }
