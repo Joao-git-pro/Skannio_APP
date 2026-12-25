@@ -12,7 +12,7 @@ function bate(a: unknown, r: RegExp) { if (!r.test(String(a))) throw new Error(`
 const woo = Array.from({ length: 101 }, (_, i) => ({ number: String(i + 1), line_items: [{ name: "Vaso", sku: "V1", quantity: 2 }], shipping_lines: [{ method_title: "PAC" }] }));
 
 // O que cada canal recebeu nas alterações de estoque e preço.
-let gravou: R[] = [], mlTags: string[] = [], wooLe = false;
+let gravou: R[] = [], mlTags: string[] = [], wooLe = false, comPack = false, wooSt2 = false;
 const variacao = (id: number, sku: string, q: number) => ({ id, available_quantity: q, price: 50, attributes: [{ id: "SELLER_SKU", value_name: sku }] });
 const ANUNCIOS: R = { MLB1: { status: "active", available_quantity: 9, price: 50, variations: [] }, MLB2: { status: "active", shipping: { logistic_type: "fulfillment" }, variations: [] }, MLB3: { status: "active", variations: [variacao(31, "v1", 9), variacao(32, "OUTRO", 4)] }, MLB4: { status: "active", variations: [variacao(41, "", 1), variacao(42, "", 1)] }, MLB5: { status: "active", available_quantity: 5, price: 50, variations: [] }, MLB6: { status: "closed" } };
 const BUSCA: R = { V1: ["MLB1", "MLB3", "MLB6"], F1: ["MLB2"], S1: ["MLB4"], IGUAL: ["MLB5"] };
@@ -36,6 +36,8 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
     if (p === "/users/7/items/search") return J({ results: (q.get("seller_sku") && BUSCA[q.get("seller_sku")!]) || [] });
     if (m && o?.method === "PUT") { gravou.push({ id: m[1], ...b }); return m[1] === "MLB9" ? J({ message: "bloqueado" }, 400) : J({}); }
     if (m) { igual(q.get("include_attributes"), "all"); return J(ANUNCIOS[m[1]] ?? { status: "active", available_quantity: 0, variations: [] }); }
+    if (p === "/orders/search" && q.get("order.status") === "cancelled") return J({ results: [{ id: "K1" }, { id: "K2", pack_id: "P2" }, { id: "K3", pack_id: "P3" }, { id: "K9" }] });
+    if (p === "/orders/search" && comPack) return J({ results: [{ id: "K4", pack_id: "P3" }] });
     if (p === "/orders/search") return J({ results: [["1", "pending"], ["2", "shipped"], ["3", "ready_to_ship"]].map(([id]) => ({ id, shipping: { id: "9" + id }, order_items: [{ quantity: 2, item: { title: "Vaso", seller_sku: "V1" } }] })) });
     const e = p.match(/^\/shipments\/9(\d)$/); if (e) return J({ status: ["", "pending", "shipped", "ready_to_ship"][+e[1]], logistic: { type: "drop_off" } });
   }
@@ -52,6 +54,7 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
     if (p.endsWith("get_shop_info")) return J({ shop_name: "Casa SP" });
     if (p.endsWith("get_order_list")) {
       if (Number(q.get("time_to")) - Number(q.get("time_from")) > 15 * 86400) return J({ error: "error_param" });
+      if (q.get("order_status") === "CANCELLED") return J({ error: "", response: { more: false, order_list: [{ order_sn: "SC" }, { order_sn: "SX" }] } });
       if (q.get("order_status") === "READY_TO_SHIP") return J({ error: "", response: { more: false, order_list: [{ order_sn: "S9" }] } });
       return J({ error: "", response: q.get("cursor") ? { more: false, order_list: [{ order_sn: "S3" }, { order_sn: "S4" }] } : { more: true, next_cursor: "c", order_list: [{ order_sn: "S1" }, { order_sn: "S2" }] } });
     }
@@ -70,6 +73,7 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
     if (pf) return pf[2] === "V1" ? J({ results: [{ quantity: 9, type: "AVAILABLE" }, { quantity: 1, type: "RESERVED" }] }) : J({}, 404);
     if (q.get("_limit") === "1") return J({ results: [{ seller }] });
     igual(new Headers(o?.headers).get("authorization"), "Bearer g2"); const pac = (code: string, id = "magalu-entregas") => ({ code, seller, shipping: { provider: { id, name: "Magalu Entregas" } }, items: [{ quantity: 2, info: { sku: "V1", name: "Vaso" } }, { quantity: 1, info: { sku: "M1", name: "Manta" } }] });
+    if (q.get("status") === "cancelled") return J({ meta: { links: {} }, results: [pac("GC")] });
     if (q.get("status") === "approved") return J({ meta: { links: {} }, results: [pac("G9")] });
     return J(off ? { meta: { links: {} }, results: [pac("G3", "fulfillment"), pac("G4")] } : { meta: { links: { next: "x" } }, results: [pac("G1"), pac("G2")] });
   }
@@ -79,6 +83,7 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
     if (p.endsWith("/store")) return J({ name: { pt: "Loja NV" } });
     if (p.endsWith("/stock-price")) { igual(o?.method, "PATCH"); gravou.push(b); return J(b.map((x: R) => ({ id: x.id, variants: x.variants.map((v: R) => ({ id: v.id, success: v.id !== 22, message: "sem depósito" })) }))); }
     if (p.includes("/products/sku/")) return p.endsWith("/V1") ? J({ id: 1, variants: [{ id: 21, sku: "V1" }, { id: 22, sku: "V2" }] }) : p.endsWith("/V2") ? J({ id: 1, variants: [{ id: 21, sku: "V1" }, { id: 22, sku: "V2" }] }) : J({}, 404);
+    if (u.searchParams.get("status") === "cancelled") return J([{ number: 500, products: [{ sku: "M1" }] }]);
     if (u.searchParams.get("page") === "2") return J({ code: 404 }, 404);
     return J(Array.from({ length: 50 }, (_, i) => ({ number: 100 + i, shipping_status: i ? "unpacked" : "shipped", shipping_tracking_number: i === 1 ? "AA1BR" : null, shipping_option: "SEDEX", products: [{ name: "Manta", sku: "M1", quantity: "1" }] })));
   }
@@ -86,6 +91,7 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
     if (wooSt !== 200) return new Response("", { status: wooSt, headers: { location: "http://10.0.0.1/" } });
     igual(new Headers(o?.headers).get("authorization"), "Basic " + btoa("ck:cs")); 
     if (o?.method === "POST") { if (wooLe) return J({ code: "woocommerce_rest_cannot_batch" }, 401); gravou.push({ em: p.split("/v3")[1], ...b }); return J({ update: b.update.map((x: R) => x.id === 63 ? { id: 63, error: { message: "inválido" } } : { id: x.id }) }); }
+    if (u.searchParams.get("status") === "cancelled") { if (wooSt2) return J({}, 500); return J([{ number: "900", line_items: [{ sku: "V1" }] }]); }
     if (p.endsWith("/products")) { igual(u.searchParams.get("sku"), "V1,AN 9,A1,X"); return J([{ id: 60, sku: "v1", type: "simple" }, { id: 61, sku: "AN 9", type: "variation", parent_id: 5 }, { id: 63, sku: "A1", type: "simple" }]); }
     const n = Number(u.searchParams.get("per_page")), pg = Number(u.searchParams.get("page") ?? 1); return J(woo.slice((pg - 1) * n, pg * n));
   }
@@ -145,6 +151,13 @@ const casos: [string, () => Promise<void>][] = [
     const it = [{ sku: "V1", codigos: ["AN 9"], qtd: 3, preco: 9 }, { sku: "A1", qtd: 0 }, { sku: "X", qtd: 1 }]; gravou = []; ({ j } = await chama({ acao: "estoque", conector: "woo", itens: it })); igual(j.feitos.map((x: R) => x.st), ["ok", "erro", "nao"]);
     igual(gravou.map((g) => [g.em, g.update.length]), [["/products/batch", 2], ["/products/5/variations/batch", 1]]); igual(gravou[1].update[0], { id: 61, manage_stock: true, stock_quantity: 3, regular_price: "9.00" });
     wooLe = true; bate((await chama({ acao: "estoque", conector: "woo", itens: it })).j.erro, /leitura e escrita/); wooLe = false;
+  }],
+  ["traz os cancelados que o Skannio já tem, sem derrubar pacote que ainda vale", async () => {
+    const c = async (conector: string, conhecidos: string[]) => (await chama({ acao: "pedidos", conector, conhecidos })).j.cancelados; await conecta("mg");
+    comPack = true; igual(await c("ml", ["K1", "P2", "P3"]), [{ pedido: "K1", skus: [] }, { pedido: "P2", skus: [] }]); comPack = false;
+    igual(await c("sp", ["SC"]), [{ pedido: "SC", skus: [] }]); igual(await c("mg", ["GC"]), [{ pedido: "GC", skus: [] }]); await chama({ acao: "desconectar", conector: "mg" });
+    igual(await c("nv", ["500"]), [{ pedido: "500", skus: ["M1"] }]); igual(await c("woo", ["900"]), [{ pedido: "900", skus: ["V1"] }]); igual(await c("woo", []), []);
+    wooSt2 = true; igual(await c("woo", ["900"]), []); wooSt2 = false;
   }],
   ["envio de estoque respeita o acesso e o plano", async () => {
     const e = async (conector: string) => (await chama({ acao: "estoque", conector, itens: [{ sku: "V1", qtd: 1 }] })).j.erro;

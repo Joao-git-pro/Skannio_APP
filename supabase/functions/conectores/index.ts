@@ -474,6 +474,50 @@ async function buscar(loja: string, c: Conector, conhecidos: Set<string>, limite
   return await mlPedidos(loja, s, op, conhecidos, limite);
 }
 
+/* ---------------- Cancelados no canal ---------------- */
+// Só interessa o que o Skannio já tem. skus ajuda o app a não confundir pedidos de lojas diferentes com o mesmo número.
+type Cancelado = { pedido: string; skus: string[] };
+async function cancelados(loja: string, c: Conector, dias: number, conhecidos: Set<string>): Promise<Cancelado[]> {
+  if (!conhecidos.size || c === "bling" || c === "tiny") return [];
+  const s = await lerSegredos(loja, c), desde = encodeURIComponent(hojeMenos(dias).toISOString()), l: Cancelado[] = [];
+  const poe = (pedido: string, skus: unknown[] = []) => { if (conhecidos.has(pedido) && !l.some((x) => x.pedido === pedido)) l.push({ pedido, skus: skus.map(txt).filter(Boolean) }); };
+  if (c === "ml") {
+    const tk = await tokenValido(loja, "ml", s), le = async (st: string) => {
+      const os: any[] = [];
+      for (let off = 0; off < 400; off += 50) { const d = (await mlGet(tk, `/orders/search?seller=${txt(s.ml_user)}&order.status=${st}&order.date_created.from=${desde}&sort=date_desc&limit=50&offset=${off}`))?.results ?? []; os.push(...d); if (d.length < 50) break; }
+      return os;
+    };
+    const fora = (await le("cancelled")).filter((o) => conhecidos.has(txt(o.pack_id || o.id)));
+    // Um pacote junta várias compras: se alguma continua valendo, ele não foi cancelado.
+    const vivos = fora.some((o) => o.pack_id) ? new Set((await le("paid")).map((o) => txt(o.pack_id || o.id))) : new Set<string>();
+    for (const o of fora) { const id = txt(o.pack_id || o.id); if (!vivos.has(id)) poe(id); }
+  } else if (c === "sp") {
+    const tk = await tokenValido(loja, "sp", s), ate = Math.floor(Date.now() / 1000), de = ate - Math.min(dias, 15) * 86400 + 60;
+    for (let cursor = "", p = 0; p < 10; p++) {
+      const j = await spGet(tk, txt(s.sp_loja), "/order/get_order_list", { time_range_field: "create_time", time_from: String(de), time_to: String(ate), page_size: "100", order_status: "CANCELLED", ...(cursor ? { cursor } : {}) });
+      for (const o of j.order_list ?? []) poe(txt(o.order_sn));
+      if (!j.more || !j.next_cursor) break;
+      cursor = txt(j.next_cursor);
+    }
+  } else if (c === "mg") {
+    const tk = await tokenValido(loja, "mg", s);
+    for (let off = 0, p = 0; p < 10; p++) {
+      const j = await mgGet(tk, `/deliveries?status=cancelled&purchased_at__gte=${desde}&_sort=purchased_at:desc&_limit=50&_offset=${off}`), d = j?.results ?? [];
+      for (const e of d) poe(txt(e.code) || txt(e.id));
+      off += d.length;
+      if (!d.length || !j?.meta?.links?.next) break;
+    }
+  } else {
+    for (let p = 1; p <= 5; p++) {
+      const d = c === "nv" ? await nvGet(s, `/orders?status=cancelled&created_at_min=${desde}&per_page=50&page=${p}`) : await wooGet(s, `/orders?status=cancelled&after=${desde}&dates_are_gmt=true&per_page=50&page=${p}`);
+      if (!Array.isArray(d)) break;
+      for (const o of d) poe(txt(o.number) || txt(o.id), (o.products ?? o.line_items ?? []).map((i: any) => i.sku));
+      if (d.length < 50) break;
+    }
+  }
+  return l;
+}
+
 /* ---------------- Estoque e preço para o canal ---------------- */
 // Só roda quando a loja pede. Acha o anúncio pelo código do produto e troca o número de lá pelo do Skannio.
 // refs é o endereço do anúncio no canal: o app guarda e manda de volta, para não procurar de novo.
@@ -846,8 +890,10 @@ Deno.serve(async (req) => {
       const limite = Math.min(Math.max(Number(corpo.limite) || 60, 1), 150);
       try {
         const r = await buscar(loja, c, conhecidos, limite);
+        // Se a leitura dos cancelados falhar, os pedidos novos entram do mesmo jeito.
+        const canc = await cancelados(loja, c, Number((await lerOpcoes(loja, c)).dias) || 15, conhecidos).catch((e) => { console.warn("cancelados", c, e instanceof Error ? e.message : e); return []; });
         await marcar(loja, c, { status: "conectado", erro: null, ultima_sync: new Date().toISOString() });
-        return json({ ok: true, ...r });
+        return json({ ok: true, ...r, cancelados: canc });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         await marcar(loja, c, { status: "erro", erro: msg }).catch(() => {});

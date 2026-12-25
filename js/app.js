@@ -523,6 +523,7 @@ function viewHoje(){
   add(at,at===1?'pedido de outro dia ainda não saiu':'pedidos de outros dias ainda não saíram','zero','pedidos','l','atr');
   add(ef,ef===1?'etiqueta de envio impressa sem conferência':'etiquetas de envio impressas sem conferência','low','fechar','r');
   add(ca,ca===1?'pacote impresso esperando o galpão':'pacotes impressos esperando o galpão','','pedidos','l','1');
+  var se=(S.cxSep||[]).filter(function(i){var o=orderById(i);return o&&o.canc;}).length;add(se,se===1?'pacote conferido foi cancelado no canal: separe antes da coleta':'pacotes conferidos foram cancelados no canal: separe antes da coleta','zero','pedidos','l','x');
   add(c.t-c.imp,c.t-c.imp===1?'pedido sem etiqueta impressa':'pedidos sem etiqueta impressa','','etq','of');
   var pe=S.pvendas.filter(function(o){return o.st==='aprovado'&&!o.exp;}).length;add(pe,pe===1?'pedido de venda aprovado para enviar':'pedidos de venda aprovados para enviar','','pv','p','aprovado');
   add(an,an===1?'devolução espera uma decisão':'devoluções esperam uma decisão','','dev','f','Em análise');
@@ -3667,9 +3668,24 @@ function cxChamar(corpo){
 }
 function cxConhecidos(){
   var k={},t0=Date.now()-20*DAY;
-  S.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;});
+  S.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;if(o.vendas)String(o.vendas).split(', ').forEach(function(v){k[v]=1;});});
   (S.history||[]).forEach(function(h){if(h.closedAt>=t0)h.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;});});
   return Object.keys(k).slice(0,5000);
+}
+/* Cancelados que o canal avisou. Quem reativou um pedido à mão não o vê cair de novo. */
+function cxCancela(id,r){
+  var c={canc:{},vivo:{}},n=0,sep=0,ja=S.cxJa||{},vivos={};
+  if(regraDe(id).nc||!me||me.perfil==='galpao'||!(r.cancelados||[]).length)return 0;
+  r.cancelados.forEach(function(x){
+    var o=orderById(x.pedido);
+    /* Lojas virtuais numeram parecido (1001, 1002): só vale se os produtos também baterem. */
+    if(o&&o.canal==='Loja própria'&&!(x.skus||[]).some(function(s){var p=prodCanal(s,'');return itens(o).some(function(i){return vincK(i.sku)===vincK(s)||(p&&i.sku===p.sku);});}))return;
+    if(!ja[x.pedido])c.canc[x.pedido]=1;
+  });
+  impCancelar(c,id).ids.forEach(function(i){var o=orderById(i);if(o.etapa===2){sep++;S.cxSep=(S.cxSep||[]).concat(i);}cancPedido(o);ja[i]=1;n++;});
+  S.orders.forEach(function(o){vivos[o.id]=1;});Object.keys(ja).forEach(function(i){if(!vivos[i])delete ja[i];});S.cxJa=ja;
+  if(n){save();renderTV();toast(n+(n===1?' pedido cancelado':' pedidos cancelados')+' no '+CX[id].nome+'.'+(sep?' '+sep+(sep===1?' pacote já conferido precisa ser separado.':' pacotes já conferidos precisam ser separados.'):''));if(ui.view!=='int'&&!$('#painel').open&&/^(pedidos|hoje|gaiolas|painel)$/.test(ui.view))render();}
+  return n;
 }
 function cxDados(id,r){
   var head=['pedido','codigo','produto','sku','qtd','canal','coleta','rastreio','status'];
@@ -3682,8 +3698,8 @@ function cxBuscar(id,auto){
   function segue(r){if(cxEnviaSozinho(id))cxEnviar(id,true,r);}
   if(cx.busy)return;if(!auto)ui.cxAviso=null;cx.busy=id;if(!auto)render();
   cxChamar({acao:'pedidos',conector:id,conhecidos:cxConhecidos(),limite:auto?40:80}).then(function(r){
-    cx.busy='';cxEspera(id,r);var d=cxDados(id,r);
-    if(!d.rows.length){if(auto)segue(r);if(!auto)toast('Nenhum pedido novo no '+CX[id].nome+'.'+(r.pulados?' '+r.pulados+' já estavam aqui.':''));cxCarregar();if(!auto)render();return;}
+    cx.busy='';cxEspera(id,r);var nc=cxCancela(id,r),d=cxDados(id,r);
+    if(!d.rows.length){if(auto)segue(r);if(!auto&&!nc)toast('Nenhum pedido novo no '+CX[id].nome+'.'+(r.pulados?' '+r.pulados+' já estavam aqui.':''));cxCarregar();if(!auto)render();return;}
     if(auto){
       var c=impConverter(d),pv=previewCSV(c.txt);if(pv.err||!pv.ok.length){cxCarregar();segue(r);return;}
       S.orders=S.orders.concat(pv.ok);S.connLog=S.connLog||{};S.connLog[id]={ts:Date.now(),n:pv.ok.length};save();renderTV();if(ui.view==='pedidos'||ui.view==='gaiolas'||ui.view==='painel')render();
@@ -3714,7 +3730,7 @@ function cxEnviar(id,auto,ped){
   cx.busy=id;cx.envia={id:id,n:0,de:0};if(!auto)render();
   (ped?Promise.resolve(ped):cxChamar({acao:'pedidos',conector:id,conhecidos:cxConhecidos(),limite:150})).then(function(r){
     if(r.restantes)throw new Error('Há muitos pedidos novos no '+CX[id].nome+'. Busque os pedidos antes de enviar o estoque.');
-    if(!ped)cxEspera(id,r);
+    if(!ped){cxEspera(id,r);cxCancela(id,r);}
     var itens=IG.linhasEstoque(id).map(function(x){
       var i={sku:x.p.sku,codigos:x.p.vinc||[],qtd:x.q};if((S.cxPre||{})[id]&&x.preco>0)i.preco=x.preco;
       qtds[i.sku]=i.qtd+'|'+(i.preco||'');if((env.refs[i.sku]||[]).length)i.refs=env.refs[i.sku];return i;

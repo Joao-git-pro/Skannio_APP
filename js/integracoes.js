@@ -63,7 +63,7 @@ function rg(id){return (K.S.regras||{})[id]||{};}
 function regras(c,adm){
   var r=rg(c.id),d=adm?'':' disabled';
   function sel(k,rot,op,v){return '<label class="igr"><span>'+rot+'</span><select data-igr="'+k+'" data-id="'+c.id+'"'+d+'>'+op.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===v?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>';}
-  return '<section class="card"><h2 class="ct">Regras dos pedidos</h2><p>O que o Skannio faz com cada situação que vem na planilha.</p><div class="igrs">'
+  return '<section class="card"><h2 class="ct">Regras dos pedidos</h2><p>O que o Skannio faz com cada situação que vem na planilha'+(K.CX[c.id]&&K.CX[c.id].est?'. O cancelamento vale também para a conexão direta':'')+'.</p><div class="igrs">'
    +sel('canc','Cancelado',[['1','Cancela aqui'],['','Fica de fora']],r.nc?'':'1')
    +K.SITS.map(function(s){return sel('ent:'+s,SITN[s]||s,[['','Fica de fora'],['1','Entra para expedir']],(r.ent||[]).indexOf(s)>=0?'1':'');}).join('')
    +'</div>'+(adm?'':'<p class="hint">Só o administrador muda as regras.</p>')+'</section>';
