@@ -55,7 +55,7 @@ function pagina(c){
    +'<div class="igh"><span class="igs ig-'+c.g+'" aria-hidden="true">'+esc(sigla(c.nome))+'</span><div><h2>'+esc(c.nome)+'</h2><p class="hint">'+SING[c.g]+'</p></div><span class="stp '+situacao(c)[0]+'">'+situacao(c)[1]+'</span></div>'
    +'<div class="igp"><section class="card">'+direta+'</section>'
    +(planilha(c)?'<section class="card"><h2 class="ct">Planilha</h2><p>'+(c.id==='csv'?'Funciona com qualquer sistema que exporte Excel (.xlsx) ou CSV.':'Exporte os pedidos do painel '+esc(c.nome)+', ou do sistema que você usa com ele, em Excel (.xlsx) ou CSV e carregue aqui.')+' O Skannio reconhece as colunas'+(mkt?' e deixa de fora os pedidos do Full':'')+'.</p>'+K.connInfo(c.id)
-     +'<div class="acts"><button class="btn'+(lig?'':' pri')+'" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(mkt?'<button class="btn" data-act="go-etq">Importar etiquetas</button>':'')+(K.S.maps&&K.S.maps[c.id]?'<button class="btn" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div></section>'+regras(c,adm)+estoque(c,adm):'')+'</div>';
+     +'<div class="acts"><button class="btn'+(lig?'':' pri')+'" data-act="go-import" data-id="'+c.id+'">Importar planilha</button>'+(mkt?'<button class="btn" data-act="go-etq">Importar etiquetas</button>':'')+(K.S.maps&&K.S.maps[c.id]?'<button class="btn" data-act="map-reset" data-id="'+c.id+'">Esquecer colunas</button>':'')+'</div></section>'+K.cxRasCard(c.id)+regras(c,adm)+estoque(c,adm):'')+'</div>';
 }
 /* ---------- Regras do canal: o que fazer com cada situação e quanto estoque oferecer ---------- */
 var SITN={devolvido:'Devolvido','sem pagamento':'Aguardando pagamento','já entregue':'Entregue','já enviado':'Enviado'};

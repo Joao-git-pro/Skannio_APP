@@ -1,5 +1,5 @@
 /* Skannio — service worker: abre sem internet e atualiza em segundo plano */
-var VERSAO='skannio-2026-12-25-6';
+var VERSAO='skannio-2026-12-25-7';
 var ARQUIVOS=[
   './',
   './index.html',

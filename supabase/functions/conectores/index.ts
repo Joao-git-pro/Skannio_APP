@@ -394,6 +394,7 @@ async function nvGet(s: Segredos, caminho: string) {
 async function nvPedidos(s: Segredos, op: Record<string, unknown>, conhecidos: Set<string>, limite: number) {
   if (!s.access_token) throw new Falha("Falta autorizar a conta da Nuvemshop.");
   const linhas: Linha[] = [], desde = encodeURIComponent(hojeMenos(Number(op.dias) || 15).toISOString());
+  const refs: Record<string, string> = {};
   let pulados = 0, fora = 0, feitos = 0, restantes = 0;
   for (let p = 1; p <= 10; p++) {
     const d = await nvGet(s, `/orders?status=open&payment_status=paid&created_at_min=${desde}&per_page=50&page=${p}`);
@@ -404,12 +405,13 @@ async function nvPedidos(s: Segredos, op: Record<string, unknown>, conhecidos: S
       if (/^(shipped|fulfilled|delivered)$/i.test(txt(o.shipping_status))) { fora++; continue; }
       if (feitos >= limite) { restantes++; continue; }
       feitos++;
+      refs[num] = `${txt(s.nv_loja)}|${txt(o.id)}`;
       const rast = txt(o.shipping_tracking_number), envio = typeof o.shipping_option === "string" ? txt(o.shipping_option) : txt(o.shipping_option?.name);
       for (const it of o.products ?? []) linhas.push({ pedido: num, codigo: rast || num, produto: txt(it.name), sku: txt(it.sku), qtd: Number(it.quantity) || 1, canal: "Loja própria", coleta: envio, rastreio: rast, status: "pago" });
     }
     if (d.length < 50) break;
   }
-  return { linhas, pulados, restantes, fora };
+  return { linhas, pulados, restantes, fora, refs };
 }
 
 /* ---------------- WooCommerce ---------------- */
@@ -434,8 +436,9 @@ async function wooChama(s: Segredos, caminho: string, corpo?: unknown): Promise<
   if (r.status >= 300 && r.status < 400) throw new Falha("WooCommerce: o site redireciona para outro endereço. Use o endereço final da loja, com ou sem www.");
   if (corpo && (r.status === 401 || r.status === 403)) throw new SemAcesso("WooCommerce: a chave só permite leitura. Gere uma com permissão de leitura e escrita e troque em Alterar chaves.");
   if (r.status === 401 || r.status === 403) throw new Falha("WooCommerce: a loja recusou as chaves. Gere uma chave com permissão de leitura.");
-  if (r.status === 404) throw new Falha("WooCommerce: não achei a API nesse endereço. Confira se o WooCommerce está ativo.");
   const j = await r.json().catch(() => null);
+  if (r.status === 404 && /_invalid_id$/.test(txt(j?.code))) throw new Falha("WooCommerce: a loja não achou esse registro.", 404);
+  if (r.status === 404) throw new Falha("WooCommerce: não achei a API nesse endereço. Confira se o WooCommerce está ativo.");
   if (!r.ok || !j) throw new Falha("WooCommerce: a loja respondeu com erro " + r.status + ".");
   return j;
 }
@@ -447,6 +450,7 @@ async function wooGet(s: Segredos, caminho: string) {
 async function wooPedidos(s: Segredos, op: Record<string, unknown>, conhecidos: Set<string>, limite: number) {
   if (!s.consumer_key) throw new Falha("Faltam as chaves do WooCommerce.");
   const linhas: Linha[] = [], desde = encodeURIComponent(hojeMenos(Number(op.dias) || 15).toISOString());
+  const refs: Record<string, string> = {}, casa = new URL(wooBase(txt(s.url))).hostname;
   let pulados = 0, feitos = 0, restantes = 0;
   for (let p = 1; p <= 5; p++) {
     const d = await wooGet(s, `/orders?status=processing&after=${desde}&dates_are_gmt=true&per_page=100&page=${p}`);
@@ -455,11 +459,12 @@ async function wooPedidos(s: Segredos, op: Record<string, unknown>, conhecidos: 
       if (conhecidos.has(num)) { pulados++; continue; }
       if (feitos >= limite) { restantes++; continue; }
       feitos++;
+      refs[num] = `${casa}|${txt(o.id)}`;
       for (const it of o.line_items ?? []) linhas.push({ pedido: num, codigo: num, produto: txt(it.name), sku: txt(it.sku), qtd: Number(it.quantity) || 1, canal: "Loja própria", coleta: txt(o.shipping_lines?.[0]?.method_title), rastreio: "", status: "pago" });
     }
     if (d.length < 100) break;
   }
-  return { linhas, pulados, restantes };
+  return { linhas, pulados, restantes, refs };
 }
 
 async function buscar(loja: string, c: Conector, conhecidos: Set<string>, limite: number) {
@@ -749,6 +754,61 @@ async function enviarEstoque(loja: string, c: Conector, lista: unknown, cursor: 
   return await wooEstoque(s, itens, fim);
 }
 
+/* ---------------- Rastreio de volta para a loja ---------------- */
+// ref é "loja|id do pedido", dado por nós na importação. A loja vai junto porque o id sozinho pode existir em outra.
+// Antes de gravar, confere o que já está lá: repetir o envio não avisa o comprador duas vezes.
+type Rastreio = { pedido: string; id: string; codigo: string };
+const COM_RASTREIO: Conector[] = ["nv", "woo"];
+async function nvApi(s: Segredos, caminho: string, metodo = "GET", corpo?: unknown) {
+  const x = await api(`https://api.nuvemshop.com.br/2025-03/${encodeURIComponent(txt(s.nv_loja))}${caminho}`, metodo, { Authorization: "Bearer " + txt(s.access_token), Authentication: "bearer " + txt(s.access_token), "User-Agent": `Skannio (${APP_URL})` }, corpo);
+  if (x.st === 401 || x.st === 403) throw new SemAcesso("Nuvemshop: a conta não liberou a alteração de envios. Conecte de novo.");
+  if (x.st === 404) throw new Falha("O pedido não existe mais na Nuvemshop.");
+  if (!x.ok) throw new Falha("Nuvemshop: " + (txt(x.j?.description) || txt(x.j?.message) || "não aceitou o rastreio (erro " + x.st + ")") + ".");
+  return x.j;
+}
+async function nvRastreio(s: Segredos, r: Rastreio) {
+  const cam = "/orders/" + encodeURIComponent(r.id), o = await nvApi(s, cam);
+  if (txt(o?.status) === "cancelled") throw new Falha("O pedido está cancelado na Nuvemshop.");
+  const l = await nvApi(s, cam + "/fulfillment-orders"), envios = Array.isArray(l) ? l : [];
+  if (!envios.length) throw new Falha("A Nuvemshop não mostrou o envio desse pedido.");
+  if (envios.length > 1) throw new Falha("O pedido sai em mais de um envio. Informe o rastreio no painel da Nuvemshop.");
+  const e = envios[0], foi = /^(DISPATCHED|DELIVERED)$/i.test(txt(e.status));
+  if (foi && codigo(e.tracking_info?.code) === r.codigo) return;
+  if (/^(pickup|non-shippable)$/i.test(txt(e.shipping?.type))) throw new Falha("Na Nuvemshop, esse pedido não tem entrega com rastreio.");
+  await nvApi(s, `${cam}/fulfillment-orders/${encodeURIComponent(txt(e.id))}`, "PATCH", { ...(foi ? {} : { status: "DISPATCHED" }), tracking_info: { code: r.codigo, url: null, notify_customer: true } });
+}
+async function wooRastreio(s: Segredos, r: Rastreio) {
+  const cam = "/orders/" + encodeURIComponent(r.id);
+  const o = await wooChama(s, cam).catch((e) => { throw e instanceof Falha && e.codigo === 404 ? new Falha("O pedido não existe mais no WooCommerce.") : e; });
+  if (/^(cancelled|refunded|failed|trash)$/.test(txt(o.status))) throw new Falha("O pedido está cancelado ou reembolsado no WooCommerce.");
+  const notas = await wooGet(s, cam + "/notes?type=customer");
+  if (!notas.some((n) => codigo(n?.note).split(/[^A-Z0-9-]+/).includes(r.codigo))) await wooChama(s, cam + "/notes", { note: `Seu pedido foi enviado. Código de rastreio: ${r.codigo}`, customer_note: true });
+  if (/^(processing|on-hold)$/.test(txt(o.status))) await wooChama(s, cam, { status: "completed" });
+}
+async function enviarRastreio(loja: string, c: Conector, lista: unknown) {
+  const s = await lerSegredos(loja, c), fim = Date.now() + 40000;
+  if (c === "nv" ? !s.access_token : !s.consumer_key) throw new Falha("Conecte a conta " + NOMES[c] + " antes de enviar.");
+  const minha = c === "nv" ? txt(s.nv_loja) : new URL(wooBase(txt(s.url))).hostname;
+  const feitos: { pedido: string; st: "ok" | "erro"; msg?: string }[] = [], resto: string[] = [];
+  const itens = (Array.isArray(lista) ? lista : []).slice(0, 60);
+  if (!itens.length) throw new Falha("Nenhum rastreio para enviar.");
+  for (const x of itens) {
+    const pedido = txt(x?.pedido), [casa, id] = txt(x?.ref).split("|"), cod = codigo(x?.codigo);
+    if (Date.now() > fim) { resto.push(pedido); continue; }
+    try {
+      if (casa !== minha || !/^\d+$/.test(id ?? "")) throw new Falha("O pedido veio de outra loja, diferente da que está conectada agora.");
+      if (!/^[A-Z0-9-]{5,40}$/.test(cod)) throw new Falha("Confira o código de rastreio: use só letras, números e hífen.");
+      await (c === "nv" ? nvRastreio : wooRastreio)(s, { pedido, id, codigo: cod });
+      feitos.push({ pedido, st: "ok" });
+    } catch (e) {
+      // Sem permissão, os próximos também falhariam. O que já foi continua valendo na resposta.
+      if (e instanceof SemAcesso) { if (!feitos.length) throw e; feitos.push({ pedido, st: "erro", msg: e.message }); break; }
+      feitos.push({ pedido, st: "erro", msg: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { feitos, resto };
+}
+
 /* ---------------- Callback OAuth ---------------- */
 // O domínio das funções não exibe HTML: o retorno volta para o app, que mostra o resultado.
 function pagina(titulo: string, texto: string, ok: boolean, c = "") {
@@ -831,7 +891,7 @@ Deno.serve(async (req) => {
     const soAdmin = () => { if (!admin) throw new Falha("Só o administrador da loja pode mudar conexões.", 403); };
 
     if (["salvar", "autorizar"].includes(acao)) soAdmin();
-    if (["salvar", "autorizar", "pedidos", "estoque"].includes(acao)) await conferePlano(loja, c, acao === "salvar" || acao === "autorizar");
+    if (["salvar", "autorizar", "pedidos", "estoque", "rastreio"].includes(acao)) await conferePlano(loja, c, acao === "salvar" || acao === "autorizar");
 
     if (acao === "salvar") {
       if (!CHAVES[c].length) throw new Falha("Este canal não usa chaves: toque em Conectar.");
@@ -905,6 +965,11 @@ Deno.serve(async (req) => {
       if (!COM_ESTOQUE.includes(c)) throw new Falha("O envio de estoque não funciona com " + NOMES[c] + ".");
       const r = await enviarEstoque(loja, c, corpo.itens, Math.max(0, Math.floor(Number(corpo.cursor) || 0)));
       return json({ ok: true, prox: null, ...r });
+    }
+    if (acao === "rastreio") {
+      if (mb.papel === "galpao") throw new Falha("Seu acesso não permite enviar rastreio à loja.", 403);
+      if (!COM_RASTREIO.includes(c)) throw new Falha("O envio de rastreio não funciona com " + NOMES[c] + ".");
+      return json({ ok: true, ...(await enviarRastreio(loja, c, corpo.itens)) });
     }
     throw new Falha("Ação desconhecida.");
   } catch (e) {
