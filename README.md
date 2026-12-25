@@ -55,6 +55,7 @@ Limite desta versão: quando dois aparelhos mudam o mesmo registro ao mesmo temp
 - `supabase/migrations/005_planos.sql`: planos, assinaturas, pagamentos, acessos por pessoa, auditoria, aceites e registro de acesso. O limite vale no banco: `public.sincroniza` confere o plano e chama `privado.sincroniza_base`, que faz a sincronização. Mudança na sincronização vai na base.
 - `/admin/` (`admin/index.html`, `js/adm.js`, `css/adm.css`): painel do administrador geral. Só abre para quem está em `privado.donos`; a inclusão é feita por SQL.
 - `supabase/functions/plataforma`: cria o login do cliente, gera o link de acesso e apaga um cliente. `equipe` respeita o limite de pessoas do plano.
+- `/planos/` (`planos/index.html`, `js/venda.js`, `css/venda.css`): página de vendas. Nomes, preços e limites vêm do painel por `public.planos_publicos` (migração 008). Fica com `noindex` até os preços e os dados da empresa entrarem.
 - `/termos/` e `/privacidade/`: rascunhos. O aceite só é pedido quando a versão e os endereços estão em Ajustes, no painel.
 - Módulos: `devolucoes`, `vendas`, `compras`, `catalogo`, `financeiro`, `relatorios`, `integracoes`. A expedição com estoque está em todo plano. Relatórios são calculados no aparelho, com dados que a pessoa já recebe: esse módulo só esconde a tela.
 - Ordem para instalar: migração 005, funções `equipe` e `plataforma`, incluir o administrador geral em `privado.donos`, publicar o site.

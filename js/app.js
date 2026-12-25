@@ -3802,6 +3802,8 @@ var sid=sessGet(),su=sid?users.filter(function(u){return u.id===sid;})[0]:null;
 if(su)enterApp(su);else showLogin();
 }
 inicio();
+/* Botão de teste da página de vendas (/planos/): abre direto o cadastro da loja. */
+if(location.hash==='#criar'&&sb){history.replaceState(null,'',location.pathname);if(!me){ui.lg='criar';showLogin();}}
 /* Link enviado ao cliente novo: #convite=<código>&t=invite|recovery */
 (function(){
   var m=/^#convite=([\w-]+)&t=(invite|recovery)$/.exec(location.hash);if(!m||!sb)return;

@@ -1,7 +1,7 @@
 /* Testes da venda do sistema: painel do administrador geral, convite, planos, vencimento e acessos. Precisa de um Postgres local vazio.
    Rode com: BANCO=postgres://postgres@localhost:5432/teste npm run test:planos   (FOTOS=pasta guarda imagens das telas) */
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
-const RAIZ = path.join(__dirname, '..'), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png' };
+const RAIZ = path.join(__dirname, '..'), MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 let site, srv, browser; const erros = [];
 const aparelho = async (caminho = '', op = {}) => {
   const ctx = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', viewport: { width: 1360, height: 900 }, ...op });
@@ -74,6 +74,14 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
     await passo('preço do plano entra na previsão', async () => {
       await adm.click('[data-v=planos]'); await adm.fill('[data-id=completo] #pl_p', '149,90'); await adm.click('[data-id=completo] [type=submit]'); await aviso(adm, 'Plano salvo'); await foto(adm, 'planos');
       await adm.click('[data-v=clientes]'); await adm.waitForFunction(() => /149,90/.test((document.querySelector('.nums') || {}).textContent)); await foto(adm, 'clientes');
+    });
+    await passo('página de vendas mostra os planos do painel e abre o cadastro', async () => {
+      const v = await aparelho('planos/'); await v.waitForSelector('text=149,90'); assert.equal(await v.locator('.pl').count(), 3); assert.equal(await v.locator('text=Preço em definição').count(), 2);
+      const r = []; for (let n = 0; n < 5; n++) { await v.click('#bipar'); r.push((await v.getAttribute('#dres', 'class')).slice(5)); if (n < 4) await v.click('#bipar'); } assert.deepEqual(r, ['ok', 'bad', 'ok', 'warn', 'bad']);
+      for (const [w, h] of [[1360, 900], [768, 1024], [360, 740]]) { await v.setViewportSize({ width: w, height: h }); assert.ok(await v.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(w)); await foto(v, 'venda-' + w); }
+      await v.click('.abre [data-teste]'); await v.waitForSelector('text=Crie a conta da loja'); await v.goto(site + 'planos/');
+      await srv.db.query('update privado.plataforma set cadastro_aberto = false'); await v.reload(); await v.waitForSelector('text=149,90'); assert.equal(await v.locator('a[href="/#criar"]').count(), 0); await srv.db.query('update privado.plataforma set cadastro_aberto = true');
+      await v.context().close();
     });
     await passo('link de confirmação do cadastro já abre a loja nova', async () => {
       if (!srv.sessao) return;
