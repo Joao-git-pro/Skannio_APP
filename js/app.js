@@ -233,7 +233,8 @@ function ativos(){return S.orders.filter(function(o){return !o.canc;});}
 function itens(o){if(o.itens&&o.itens.length)return o.itens;var p=(o.sku&&prodBySku(o.sku))||prodByName(o.produto),q=Math.round(Number(o.qtd));return [{sku:p?p.sku:'',nome:p?p.nome:o.produto,qtd:q>0?q:1}];}
 function resumoItens(l){return l.map(function(i){return (i.qtd>1?i.qtd+'× ':'')+i.nome;}).join(' + ');}
 function itemProd(i){return (i.sku&&prodBySku(i.sku))||prodByName(i.nome);}
-function reservas(){var m={};ativos().forEach(function(o){if(o.etapa<2&&!o.saida)itens(o).forEach(soma);});S.pvendas.forEach(function(o){if(o.st==='aprovado'&&!o.exp)o.itens.forEach(soma);});return m;
+/* extra: itens vendidos nos canais que ainda não viraram pedido aqui. */
+function reservas(extra){var m={};(extra||[]).forEach(soma);ativos().forEach(function(o){if(o.etapa<2&&!o.saida)itens(o).forEach(soma);});S.pvendas.forEach(function(o){if(o.st==='aprovado'&&!o.exp)o.itens.forEach(soma);});return m;
   function soma(i){var p=itemProd(i);if(!p)return;m[p.sku]=(m[p.sku]||0)+i.qtd;if(p.kit)p.kit.forEach(function(c){m[c.sku]=(m[c.sku]||0)+c.qtd*i.qtd;});}}
 /* Toda mudança de etapa passa por aqui: entrar na etapa 2 baixa o estoque e registra a venda; sair dela desfaz. */
 function setEtapa(o,n){
@@ -522,6 +523,7 @@ function viewHoje(){
   add(at,at===1?'pedido de outro dia ainda não saiu':'pedidos de outros dias ainda não saíram','zero','pedidos','l','atr');
   add(ef,ef===1?'etiqueta de envio impressa sem conferência':'etiquetas de envio impressas sem conferência','low','fechar','r');
   add(ca,ca===1?'pacote impresso esperando o galpão':'pacotes impressos esperando o galpão','','pedidos','l','1');
+  var se=(S.cxSep||[]).filter(function(i){var o=orderById(i);return o&&o.canc;}).length;add(se,se===1?'pacote conferido foi cancelado no canal: separe antes da coleta':'pacotes conferidos foram cancelados no canal: separe antes da coleta','zero','pedidos','l','x');
   add(c.t-c.imp,c.t-c.imp===1?'pedido sem etiqueta impressa':'pedidos sem etiqueta impressa','','etq','of');
   var pe=S.pvendas.filter(function(o){return o.st==='aprovado'&&!o.exp;}).length;add(pe,pe===1?'pedido de venda aprovado para enviar':'pedidos de venda aprovados para enviar','','pv','p','aprovado');
   add(an,an===1?'devolução espera uma decisão':'devoluções esperam uma decisão','','dev','f','Em análise');
@@ -3419,11 +3421,14 @@ document.addEventListener('click',function(e){
   if(a==='cx-op'){var so=document.querySelector('[data-cxo=situacoes]'),lo=document.querySelector('[data-cxo=lojas]'),oo={situacoes:so?so.value.replace(/[^\d,]/g,''):'6,15',lojas:{}};if(lo)lo.value.split(/\n/).forEach(function(l){var p=l.split('=');if(p.length>=2&&p[0].trim())oo.lojas[p[0].replace(/\D/g,'')]=p.slice(1).join('=').trim();});cxChamar({acao:'salvar',conector:'bling',segredos:{},opcoes:oo}).then(function(){toast('Opções salvas.');cx.carregado=false;cxCarregar();},function(e){toast(e.message);});return;}
   if(a==='cx-aut'){cxAutorizar(cid);return;}
   if(a==='cx-buscar'){cxBuscar(cid,false);return;}
+  if(a==='cx-env'){ui.confirm='cxe:'+cid;render();return;}
+  if(a==='cx-env-x'){ui.confirm=null;render();return;}
+  if(a==='cx-env-do'){ui.confirm=null;cxEnviar(cid,false);return;}
   if(a==='cx-ed'){ui.cxEd=cid;render();return;}
   if(a==='cx-ed-x'){ui.cxEd='-'+cid;render();return;}
   if(a==='cx-cb'){copiar(CX_CB,'Link de retorno copiado.');return;}
   if(a==='cx-desc'){ui.confirm='cx:'+cid;render();return;}
-  if(a==='cx-desc-do'){ui.confirm=null;cxChamar({acao:'desconectar',conector:cid}).then(function(){toast('Conexão removida. As chaves foram apagadas da nuvem.');if(S.cxAuto)delete S.cxAuto[cid];save();cx.carregado=false;cxCarregar();},function(e){toast(e.message);});render();return;}
+  if(a==='cx-desc-do'){ui.confirm=null;cxChamar({acao:'desconectar',conector:cid}).then(function(){toast('Conexão removida. As chaves foram apagadas da nuvem.');['cxAuto','cxEst','cxPre','cxEnv','cxEsp'].forEach(function(k){if(S[k])delete S[k][cid];});save();cx.carregado=false;cxCarregar();},function(e){toast(e.message);});render();return;}
   if(a==='go-etq'){ui.view='etq';ui.sub.etq='of';render();return;}
   if(a==='map-reset'){if(S.maps)delete S.maps[b.getAttribute('data-id')];save();render();toast('Colunas esquecidas. Na próxima importação o app reconhece de novo.');return;}
   if(a==='go-import'){ui.view='pedidos';ui.sub.pedidos='imp';var gi=b.getAttribute('data-id');if(gi&&IMP_ORIG[gi])ui.impSrc=gi;ui.impMap=null;ui.impPrev=null;render();return;}
@@ -3639,11 +3644,11 @@ $('#painel').addEventListener('click',function(e){if(e.target===this)fechaPainel
 var CX={
   bling:{nome:'Bling',oauth:true,campos:[['client_id','Client ID'],['client_secret','Client Secret']],ajuda:'No Bling, crie um aplicativo em Central de extensões › Área do integrador, com o escopo de pedidos de venda. Copie o Client ID e o Client Secret para cá e use o link de retorno abaixo.'},
   tiny:{nome:'Tiny / Olist',oauth:false,campos:[['token','Token da API']],ajuda:'No Tiny, gere o token em Configurações › E-commerce › Integrações › API (Token da API) e cole aqui.'},
-  ml:{nome:'Mercado Livre',oauth:true,campos:[['client_id','App ID (Client ID)'],['client_secret','Chave secreta (Client Secret)']],ajuda:'Crie um aplicativo em developers.mercadolivre.com.br com o link de retorno abaixo e permissão de leitura de vendas. Copie o App ID e a chave secreta para cá.'},
-  sp:{nome:'Shopee',oauth:true,campos:[]},
-  mg:{nome:'Magalu',oauth:true,campos:[]},
-  nv:{nome:'Nuvemshop',oauth:true,campos:[]},
-  woo:{nome:'WooCommerce',oauth:false,campos:[['url','Endereço da loja'],['consumer_key','Chave do consumidor (ck_)'],['consumer_secret','Segredo do consumidor (cs_)']],ajuda:'No WordPress da loja, abra WooCommerce › Configurações › Avançado › API REST e crie uma chave com permissão de leitura. Copie os dois códigos para cá.'}
+  ml:{est:true,nome:'Mercado Livre',oauth:true,campos:[['client_id','App ID (Client ID)'],['client_secret','Chave secreta (Client Secret)']],ajuda:'Crie um aplicativo em developers.mercadolivre.com.br com o link de retorno abaixo e permissão de leitura e escrita. Copie o App ID e a chave secreta para cá.'},
+  sp:{est:true,nome:'Shopee',oauth:true,campos:[]},
+  mg:{est:true,nome:'Magalu',oauth:true,campos:[]},
+  nv:{est:true,nome:'Nuvemshop',oauth:true,campos:[]},
+  woo:{est:true,nome:'WooCommerce',oauth:false,campos:[['url','Endereço da loja'],['consumer_key','Chave do consumidor (ck_)'],['consumer_secret','Segredo do consumidor (cs_)']],ajuda:'No WordPress da loja, abra WooCommerce › Configurações › Avançado › API REST e crie uma chave com permissão de leitura e escrita. A escrita só é usada se você enviar o estoque. Copie os dois códigos para cá.'}
 };
 var CX_CB=NV_URL+'/functions/v1/conectores/callback';
 var cx={st:{},carregado:false,busy:'',carregando:false};
@@ -3663,9 +3668,24 @@ function cxChamar(corpo){
 }
 function cxConhecidos(){
   var k={},t0=Date.now()-20*DAY;
-  S.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;});
+  S.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;if(o.vendas)String(o.vendas).split(', ').forEach(function(v){k[v]=1;});});
   (S.history||[]).forEach(function(h){if(h.closedAt>=t0)h.orders.forEach(function(o){k[o.id]=1;k[o.codigo]=1;});});
   return Object.keys(k).slice(0,5000);
+}
+/* Cancelados que o canal avisou. Quem reativou um pedido à mão não o vê cair de novo. */
+function cxCancela(id,r){
+  var c={canc:{},vivo:{}},n=0,sep=0,ja=S.cxJa||{},vivos={};
+  if(regraDe(id).nc||!me||me.perfil==='galpao'||!(r.cancelados||[]).length)return 0;
+  r.cancelados.forEach(function(x){
+    var o=orderById(x.pedido);
+    /* Lojas virtuais numeram parecido (1001, 1002): só vale se os produtos também baterem. */
+    if(o&&o.canal==='Loja própria'&&!(x.skus||[]).some(function(s){var p=prodCanal(s,'');return itens(o).some(function(i){return vincK(i.sku)===vincK(s)||(p&&i.sku===p.sku);});}))return;
+    if(!ja[x.pedido])c.canc[x.pedido]=1;
+  });
+  impCancelar(c,id).ids.forEach(function(i){var o=orderById(i);if(o.etapa===2){sep++;S.cxSep=(S.cxSep||[]).concat(i);}cancPedido(o);ja[i]=1;n++;});
+  S.orders.forEach(function(o){vivos[o.id]=1;});Object.keys(ja).forEach(function(i){if(!vivos[i])delete ja[i];});S.cxJa=ja;
+  if(n){save();renderTV();toast(n+(n===1?' pedido cancelado':' pedidos cancelados')+' no '+CX[id].nome+'.'+(sep?' '+sep+(sep===1?' pacote já conferido precisa ser separado.':' pacotes já conferidos precisam ser separados.'):''));if(ui.view!=='int'&&!$('#painel').open&&/^(pedidos|hoje|gaiolas|painel)$/.test(ui.view))render();}
+  return n;
 }
 function cxDados(id,r){
   var head=['pedido','codigo','produto','sku','qtd','canal','coleta','rastreio','status'];
@@ -3674,17 +3694,92 @@ function cxDados(id,r){
     resta:r.restantes||0};
 }
 function cxBuscar(id,auto){
+  /* Depois de trazer os pedidos, o estoque do canal já pode ser acertado. */
+  function segue(r){if(cxEnviaSozinho(id))cxEnviar(id,true,r);}
   if(cx.busy)return;if(!auto)ui.cxAviso=null;cx.busy=id;if(!auto)render();
   cxChamar({acao:'pedidos',conector:id,conhecidos:cxConhecidos(),limite:auto?40:80}).then(function(r){
-    cx.busy='';var d=cxDados(id,r);
-    if(!d.rows.length){if(!auto)toast('Nenhum pedido novo no '+CX[id].nome+'.'+(r.pulados?' '+r.pulados+' já estavam aqui.':''));cxCarregar();if(!auto)render();return;}
+    cx.busy='';cxEspera(id,r);var nc=cxCancela(id,r),d=cxDados(id,r);
+    if(!d.rows.length){if(auto)segue(r);if(!auto&&!nc)toast('Nenhum pedido novo no '+CX[id].nome+'.'+(r.pulados?' '+r.pulados+' já estavam aqui.':''));cxCarregar();if(!auto)render();return;}
     if(auto){
-      var c=impConverter(d),pv=previewCSV(c.txt);if(pv.err||!pv.ok.length){cxCarregar();return;}
+      var c=impConverter(d),pv=previewCSV(c.txt);if(pv.err||!pv.ok.length){cxCarregar();segue(r);return;}
       S.orders=S.orders.concat(pv.ok);S.connLog=S.connLog||{};S.connLog[id]={ts:Date.now(),n:pv.ok.length};save();renderTV();if(ui.view==='pedidos'||ui.view==='gaiolas'||ui.view==='painel')render();
-      toast(pv.ok.length+(pv.ok.length===1?' pedido novo':' pedidos novos')+' do '+CX[id].nome+'.'+(pv.prob.length?' Alguns ficaram de fora: importe à mão para ver.':''));cxCarregar();return;
+      toast(pv.ok.length+(pv.ok.length===1?' pedido novo':' pedidos novos')+' do '+CX[id].nome+'.'+(pv.prob.length?' Alguns ficaram de fora: importe à mão para ver.':''));cxCarregar();segue(r);return;
     }
     ui.impMap=d;ui.view='pedidos';ui.sub.pedidos='imp';ui.impSrc=id;impAplicar();cxCarregar();
   },function(e){cx.busy='';if(!auto){toast(e.message);render();}cxCarregar();});
+}
+/* ---------- Envio de estoque e preço para o canal ---------- */
+/* Guarda o que o canal já vendeu e ainda não virou pedido aqui, para não oferecer de novo. */
+function cxEspera(id,r){
+  var l=(r.espera||[]).concat(r.linhas||[]).map(function(x){return {p:String(x.pedido||''),sku:x.sku||'',nome:x.nome||x.produto||'',qtd:Number(x.qtd)||1};});
+  S.cxEsp=S.cxEsp||{};S.cxEsp[id]={ts:Date.now(),l:l.slice(0,2000)};
+}
+function cxEsperando(){
+  var k={},l=[];cxConhecidos().forEach(function(x){k[x]=1;});
+  Object.keys(S.cxEsp||{}).forEach(function(id){var e=S.cxEsp[id];if(Date.now()-e.ts<DAY)e.l.forEach(function(i){if(!k[i.p])l.push(i);});});
+  return l;
+}
+/* Sem a loja sincronizada o saldo daqui pode estar velho: melhor não mandar nada. */
+function cxEnviaSozinho(id){return !!(S.cxEst&&S.cxEst[id]&&nvPronto&&!nvErro&&me&&me.perfil!=='galpao');}
+var CX_PESO={nao:0,full:1,ok:2,erro:3};
+function cxEnviar(id,auto,ped){
+  if(cx.busy)return;
+  if(S.sample){if(!auto)toast('Estes são dados de exemplo. Apague os exemplos antes de enviar.');return;}
+  var ant=(S.cxEnv||{})[id]||{},env={ts:Date.now(),dia:ant.dia||0,q:ant.q||{},refs:ant.refs||{},st:ant.st||{},erro:''},tudo=!auto||Date.now()-env.dia>DAY,feitos={},qtds={},voltas=0;
+  if(!auto){env.refs={};env.st={};env.q={};}
+  cx.busy=id;cx.envia={id:id,n:0,de:0};if(!auto)render();
+  (ped?Promise.resolve(ped):cxChamar({acao:'pedidos',conector:id,conhecidos:cxConhecidos(),limite:150})).then(function(r){
+    if(r.restantes)throw new Error('Há muitos pedidos novos no '+CX[id].nome+'. Busque os pedidos antes de enviar o estoque.');
+    if(!ped){cxEspera(id,r);cxCancela(id,r);}
+    var itens=IG.linhasEstoque(id).map(function(x){
+      var i={sku:x.p.sku,codigos:x.p.vinc||[],qtd:x.q};if((S.cxPre||{})[id]&&x.preco>0)i.preco=x.preco;
+      qtds[i.sku]=i.qtd+'|'+(i.preco||'');if((env.refs[i.sku]||[]).length)i.refs=env.refs[i.sku];return i;
+    }).filter(function(i){var st=(env.st[i.sku]||[])[0];return tudo||st==='erro'||(env.q[i.sku]!==qtds[i.sku]&&st!=='nao'&&st!=='full');});
+    cx.envia.de=itens.length;
+    var fila=[],lote=id==='sp'?1000:40;
+    for(var k=0;k<itens.length;k+=lote)fila.push({l:itens.slice(k,k+lote),c:0});
+    return (function anda(){
+      var f=fila.shift();if(!f)return;if(++voltas>400)throw new Error('O envio demorou demais. Tente de novo.');
+      cxTela();
+      return cxChamar({acao:'estoque',conector:id,itens:f.l,cursor:f.c}).then(function(r){
+        (r.feitos||[]).forEach(function(x){
+          var a=feitos[x.sku];if(!a){feitos[x.sku]=x;return;}
+          if(CX_PESO[x.st]>CX_PESO[a.st])a.st=x.st;if(x.msg&&(a.msg||'').indexOf(x.msg)<0)a.msg=(a.msg?a.msg+' ':'')+x.msg;
+          (x.refs||[]).forEach(function(q){if(a.refs.indexOf(q)<0)a.refs.push(q);});
+        });
+        var falta={};(r.resto||[]).forEach(function(s){falta[s]=1;});
+        var re=f.l.filter(function(i){return falta[i.sku];});if(re.length)fila.push({l:re,c:0});
+        if(r.prox!=null)fila.unshift({l:f.l.filter(function(i){return !i.refs;}),c:r.prox});
+        cx.envia.n=Object.keys(feitos).length;return anda();
+      });
+    })();
+  }).then(function(){if(tudo)env.dia=Date.now();fecha('');},function(e){fecha(e.message);});
+  function fecha(erro){
+    cx.busy='';cx.envia=null;env.erro=erro;env.ts=Date.now();if(!me||!cx.st[id])return;
+    var vivos={};S.products.forEach(function(p){vivos[p.sku]=1;});
+    Object.keys(feitos).forEach(function(s){var x=feitos[s];env.st[s]=x.msg?[x.st,String(x.msg).slice(0,200)]:[x.st];env.refs[s]=x.refs||[];if(x.st==='ok')env.q[s]=qtds[s];else delete env.q[s];});
+    ['q','refs','st'].forEach(function(k){Object.keys(env[k]).forEach(function(s){if(!vivos[s])delete env[k][s];});});
+    S.cxEnv=S.cxEnv||{};S.cxEnv[id]=env;save();
+    var n=Object.keys(feitos).filter(function(s){return feitos[s].st==='ok';}).length;
+    if(!auto){toast(erro||(n+(n===1?' produto atualizado':' produtos atualizados')+' no '+CX[id].nome+'.'));render();}else cxTela();
+  }
+}
+function cxEnvCard(id){
+  var st=cx.st[id];if(!NV||!CX[id]||!CX[id].est||!st||st.status!=='conectado'||me.perfil==='galpao')return '';
+  var nome=esc(CX[id].nome),env=(S.cxEnv||{})[id],h='',e=cx.envia&&cx.envia.id===id?cx.envia:null,l=IG.linhasEstoque(id),z=l.filter(function(x){return !x.q;}).length;
+  if(env){
+    var g={ok:[],erro:[],nao:[],full:[]};Object.keys(env.st).sort().forEach(function(s){if(g[env.st[s][0]])g[env.st[s][0]].push(s);});
+    var nomeDe=function(s){var p=prodBySku(s);return '<li><b>'+esc(p?p.nome:s)+'</b> <span class="mono">'+esc(s)+'</span>'+(env.st[s][1]?'<br>'+esc(env.st[s][1]):'')+'</li>';};
+    var det=function(k,um,varios){return g[k].length?'<details class="ajuda"><summary>'+g[k].length+' '+(g[k].length===1?um:varios)+'</summary><ul>'+g[k].slice(0,100).map(nomeDe).join('')+(g[k].length>100?'<li>e mais '+(g[k].length-100)+'</li>':'')+'</ul></details>':'';};
+    h+='<p class="hint">Último envio: '+fmtTs(env.ts)+' às '+hhmm(env.ts)+'. '+g.ok.length+(g.ok.length===1?' produto em dia':' produtos em dia')+' no canal.</p>'+(env.erro?'<p class="hint err-t">'+esc(env.erro)+'</p>':'')
+     +det('erro','produto não atualizou','produtos não atualizaram')+det('nao','produto sem anúncio com esse SKU','produtos sem anúncio com esse SKU')+det('full','produto no Full: o canal cuida do estoque','produtos no Full: o canal cuida do estoque');
+  }
+  if(ui.confirm==='cxe:'+id&&!cx.busy)h+='<div class="alert"><b>Trocar o estoque no '+nome+'?</b> '+l.length+(l.length===1?' produto passa':' produtos passam')+' a ter lá o número do Skannio.'+(z?' '+z+(z===1?' vai com zero e para':' vão com zero e param')+' de vender.':'')+'<div class="acts"><button class="btn pri" data-act="cx-env-do" data-id="'+id+'">Enviar agora</button><button class="btn" data-act="cx-env-x">Cancelar</button></div></div>';
+  else h+='<div class="acts"><button class="btn pri" data-act="cx-env" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(e?(e.de?'Enviando '+e.n+' de '+e.de:'Conferindo os pedidos'):'Enviar para o canal')+'</button></div>';
+  h+='<label class="interest"><input type="checkbox" data-cxpre="'+id+'"'+((S.cxPre||{})[id]?' checked':'')+'> Enviar também o preço, só dos produtos com preço próprio para este canal</label>';
+  /* O automático só aparece depois que a pessoa viu um envio dar certo. */
+  if(env&&env.dia)h+='<label class="interest"><input type="checkbox" data-cxest="'+id+'"'+((S.cxEst||{})[id]?' checked':'')+'> Enviar sozinho o que mudar, a cada 15 min neste aparelho</label>';
+  return '<div class="cxenv">'+h+'</div>';
 }
 function cxCard(id,proprio){
   var d=CX[id];if(!d)return '';
@@ -3706,7 +3801,7 @@ function cxCard(id,proprio){
   }else if(!con&&!st.tem_chaves&&!adm){
     h+='<p class="hint">Peça ao administrador da loja para conectar.</p>';
   }else if(!con&&d.oauth&&adm){
-    h+=(facil?'<p class="hint">Abre a página '+esc(d.nome)+': entre com o login da loja e toque em Autorizar. O Skannio só lê os pedidos.</p>':'')
+    h+=(facil?'<p class="hint">Abre a página '+esc(d.nome)+': entre com o login da loja e toque em Autorizar. O Skannio lê os pedidos e só muda estoque e preço lá se você mandar.</p>':'')
      +'<div class="acts"><button class="btn sm pri" data-act="cx-aut" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>Conectar '+esc(d.nome)+'</button>'
      +(d.campos.length?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">'+(facil?'Usar aplicativo próprio':'Alterar chaves')+'</button>':'')+(st.tem_chaves?sair:'')+'</div>';
   }
@@ -3767,15 +3862,22 @@ window.addEventListener('message',function(e){if(e.data&&e.data.skannio==='conex
   setTimeout(function(){if(me)toast(info.t+'. '+info.m);},1500);
 })();
 window.addEventListener('focus',function(){if(ui.view==='int'&&cxPronto()){cx.carregado=false;cxCarregar();}});
+/* Um canal por vez: o próximo entra na volta seguinte. */
 setInterval(function(){
-  if(!me||!cxPronto()||!S.cxAuto||document.hidden)return;
-  Object.keys(S.cxAuto).forEach(function(id){var st=cx.st[id];if(!S.cxAuto[id]||!st||st.status!=='conectado')return;
-    S.cxUlt=S.cxUlt||{};if(Date.now()-(S.cxUlt[id]||0)<15*60000)return;S.cxUlt[id]=Date.now();cxBuscar(id,true);});
+  if(!me||!cxPronto()||document.hidden||cx.busy)return;
+  var ids=Object.keys(CX).filter(function(id){return (S.cxAuto&&S.cxAuto[id])||cxEnviaSozinho(id);});if(!ids.length)return;
+  if(!cx.carregado){cxCarregar();return;}
+  S.cxUlt=S.cxUlt||{};
+  var id=ids.filter(function(x){return cx.st[x]&&cx.st[x].status==='conectado'&&Date.now()-(S.cxUlt[x]||0)>=15*60000;}).sort(function(x,y){return (S.cxUlt[x]||0)-(S.cxUlt[y]||0);})[0];
+  if(!id)return;S.cxUlt[id]=Date.now();
+  if(S.cxAuto&&S.cxAuto[id])cxBuscar(id,true);else cxEnviar(id,true);
 },60000);
-document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var k=t.getAttribute('data-cxauto');if(k){S.cxAuto=S.cxAuto||{};S.cxAuto[k]=t.checked;S.cxUlt=S.cxUlt||{};S.cxUlt[k]=t.checked?0:Date.now();save();toast(t.checked?'Vai buscar pedidos do '+CX[k].nome+' a cada 15 min enquanto o app estiver aberto.':'Busca automática desligada.');}});
+document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var pr=t.getAttribute('data-cxpre'),en=t.getAttribute('data-cxest');if(pr){S.cxPre=S.cxPre||{};S.cxPre[pr]=t.checked;save();return;}
+  if(en){S.cxEst=S.cxEst||{};S.cxEst[en]=t.checked;save();toast(t.checked?'O estoque vai sozinho para o '+CX[en].nome+' enquanto o app estiver aberto.':'Envio automático desligado.');return;}
+  var k=t.getAttribute('data-cxauto');if(k){S.cxAuto=S.cxAuto||{};S.cxAuto[k]=t.checked;S.cxUlt=S.cxUlt||{};S.cxUlt[k]=t.checked?0:Date.now();save();toast(t.checked?'Vai buscar pedidos do '+CX[k].nome+' a cada 15 min enquanto o app estiver aberto.':'Busca automática desligada.');}});
 
 /* ---------- Central de integrações (js/integracoes.js) ---------- */
-var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxCarregar:cxCarregar,connInfo:connInfo,itens:itens,itemProd:itemProd,ativos:ativos,resumoItens:resumoItens,prodBySku:prodBySku,vincK:vincK,mov:mov,precoDe:precoDe,reservas:reservas,csvDown:csvDown,n2:n2,todayISO:todayISO,SITS:IMP_FORA.slice(1).map(function(x){return x[1];}),save:save,toast:toast});
+var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxEnvCard:cxEnvCard,cxEsperando:cxEsperando,cxCarregar:cxCarregar,connInfo:connInfo,itens:itens,itemProd:itemProd,ativos:ativos,resumoItens:resumoItens,prodBySku:prodBySku,vincK:vincK,mov:mov,precoDe:precoDe,reservas:reservas,csvDown:csvDown,n2:n2,todayISO:todayISO,SITS:IMP_FORA.slice(1).map(function(x){return x[1];}),save:save,toast:toast});
 IG.LISTA.forEach(function(c){if(c.g!=='log'&&!IMP_ORIG[c.id])IMP_ORIG[c.id]=c.canal?{nome:c.nome,canal:c.canal}:{nome:c.nome};});
 
 /* ---------- Gestão comercial (js/gestao.js) ---------- */
