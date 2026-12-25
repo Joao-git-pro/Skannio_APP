@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Skannio: confira cada pacote antes da coleta</title>
+<meta name="description" content="Sistema de expedição, estoque, devoluções e vendas para quem vende em marketplace. Bipe a etiqueta e saiba na hora se o pacote pode sair.">
+<!-- ANTES DE DIVULGAR: definir os preços no painel, preencher os campos entre colchetes no rodapé e tirar a linha "robots". -->
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#E8E9E5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/venda.css">
+</head>
+<body class="venda">
+<a class="pula" href="#conteudo">Ir para o conteúdo</a>
+<header class="vt">
+  <a class="vm" href="/planos/"><img src="img/robo.svg" alt="" width="42" height="40">Skannio</a>
+  <nav aria-label="Principal"><a class="vl" href="#planos">Planos</a><a class="vl" href="/">Entrar</a><a class="btn pri" href="/#criar" data-teste>Testar grátis</a></nav>
+</header>
+
+<main id="conteudo">
+<section class="abre">
+  <div class="abre-t">
+    <h1>Bipe o pacote e saiba se ele pode sair</h1>
+    <p>O Skannio confere cada etiqueta com os pedidos do dia. Pacote cancelado, repetido ou de outro pedido é barrado antes de entrar na gaiola.</p>
+    <div class="acts"><a class="btn pri gr" href="/#criar" data-teste>Testar grátis por <span data-dias>14</span> dias</a><a class="btn gr" href="#planos">Ver os planos</a></div>
+    <p class="hint">Sem cartão. O teste termina sozinho, sem cobrança.</p>
+  </div>
+  <div class="etq demo" id="demo" role="group" aria-label="Experimente a conferência">
+    <div class="envio" id="envio"></div>
+    <div class="dres" id="dres" role="status"></div>
+    <div class="dpe"><button class="btn pri gr" id="bipar" type="button">Bipar este pacote</button><span class="hint" id="dcont"></span></div>
+  </div>
+</section>
+
+<section class="dia">
+  <h2>Do pedido à coleta</h2>
+  <div class="dia-g">
+    <ol>
+      <li><h3>Traga os pedidos</h3><p>Importe a planilha do canal. O Skannio reconhece os pedidos e separa por horário de coleta.</p></li>
+      <li><h3>Imprima as etiquetas</h3><p>Cada etiqueta impressa é bipada no escritório. Nenhum pedido fica esquecido na fila.</p></li>
+      <li><h3>Confira no galpão</h3><p>Use o leitor de código ou a câmera do celular. A tela muda de cor e toca um som a cada pacote.</p></li>
+      <li><h3>Feche a coleta</h3><p>O motorista assina na tela o que levou. O histórico guarda quem conferiu cada pacote e a que horas.</p></li>
+    </ol>
+    <div class="telas">
+      <img class="t1" src="img/hoje.webp" width="1400" height="840" loading="lazy" alt="Tela Hoje: 34 pacotes faltam conferir, com o andamento de cada coleta e a lista do que precisa de atenção.">
+      <img class="t2" src="img/cel.webp" width="640" height="1280" loading="lazy" alt="Bipagem no celular, com o resultado Conferido, gaiola Shopee Xpress.">
+    </div>
+  </div>
+</section>
+
+<section class="tvs">
+  <div class="tvs-t"><h2>O galpão inteiro vê o que falta</h2><p>Abra o painel em qualquer TV com navegador. Ele se atualiza a cada bipe e avisa quando uma gaiola está pronta.</p></div>
+  <img src="img/tv.webp" width="2000" height="1125" loading="lazy" alt="Painel de TV: 14 de 48 pacotes conferidos, com o andamento por gaiola.">
+</section>
+
+<section class="dep">
+  <div class="dep-i"><div><h2>A devolução também é bipada</h2><p>Registre o motivo e o estado do produto, tire fotos e escolha se ele volta ao estoque. Depois, veja por que os clientes devolvem.</p></div>
+    <img src="img/dev.webp" width="1400" height="840" loading="lazy" alt="Tela de devoluções: bipe do pacote, fotos, motivo, estado do produto e destino."></div>
+  <div class="dep-i"><div><h2>Saiba quanto sobrou em cada pedido</h2><p>O relatório desconta custo, taxas e imposto do valor vendido e mostra primeiro, se você quiser, os pedidos que deram prejuízo.</p></div>
+    <img src="img/rel.webp" width="1400" height="840" loading="lazy" alt="Relatório de margem por pedido, com valor vendido, custo, taxas e quanto sobrou."></div>
+</section>
+
+<section class="pls" id="planos">
+  <h2>Planos</h2>
+  <p class="lead">Todo plano tem importação de pedidos por planilha, bipagem, etiquetas, gaiolas, estoque e painel de TV. <span data-teste-frase>O teste libera o plano Completo por 14 dias.</span></p>
+  <div class="pl-g" id="lista">
+    <!-- Reserva para quando o servidor não responde. Os planos de verdade vêm do painel do administrador geral. -->
+    <article class="etq pl"><h3>Essencial</h3><p>Expedição com bipagem, etiquetas, gaiolas e estoque.</p></article>
+    <article class="etq pl"><h3>Profissional</h3><p>Expedição, vendas, compras, kits e integrações.</p></article>
+    <article class="etq pl"><h3>Completo</h3><p>Tudo, com financeiro e relatórios.</p></article>
+  </div>
+  <p class="hint" id="contato" hidden></p>
+</section>
+
+<section class="faq">
+  <h2>Perguntas frequentes</h2>
+  <div>
+    <details><summary>Com quais canais funciona?</summary><p>Hoje os pedidos entram pela planilha que o canal ou o seu ERP exporta: Mercado Livre, Shopee, Magalu, Amazon, Casas Bahia, Bling, Tiny e outros. A conexão direta, sem planilha, está em preparação.</p></details>
+    <details><summary>Emite nota fiscal?</summary><p>Ainda não. Continue emitindo pelo sistema que você usa hoje. O Skannio cuida da conferência, do estoque e das vendas.</p></details>
+    <details><summary>Preciso comprar algum equipamento?</summary><p>Não para começar. A câmera do celular lê as etiquetas. Um leitor de código deixa a bipagem mais rápida quando o volume cresce.</p></details>
+    <details><summary>E se a internet cair?</summary><p>A bipagem continua no aparelho. Quando a conexão volta, tudo é enviado para os outros.</p></details>
+    <details><summary>Minha equipe pode ter acessos diferentes?</summary><p>Pode. Você cria um usuário para cada pessoa e escolhe o que ela usa, dentro do limite do plano.</p></details>
+    <details><summary>Posso cancelar e levar meus dados?</summary><p>Pode cancelar quando quiser, sem multa. Os dados são seus: baixe tudo em um arquivo a qualquer momento. Quem contrata pela internet também tem 7 dias para desistir e receber o valor de volta.</p></details>
+  </div>
+</section>
+
+<section class="fim">
+  <h2>Comece pelos pacotes de hoje</h2>
+  <a class="btn pri gr" href="/#criar" data-teste>Testar grátis por <span data-dias>14</span> dias</a>
+</section>
+</main>
+
+<footer class="vf">
+  <p><b>Skannio</b> <span class="falta">[RAZÃO SOCIAL]</span>, CNPJ <span class="falta">[CNPJ]</span>. <span class="falta">[ENDEREÇO]</span>. <span class="falta">[E-MAIL E TELEFONE]</span></p>
+  <nav aria-label="Rodapé"><a href="/termos/">Termos de uso</a><a href="/privacidade/">Privacidade</a><a href="/">Entrar</a></nav>
+</footer>
+<script src="/js/venda.js"></script>
+</body>
+</html>

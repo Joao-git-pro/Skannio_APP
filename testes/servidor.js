@@ -9,7 +9,7 @@ module.exports = async banco => {
   const novo = async (email, pw, meta) => { const u = users[email] = { id: crypto.randomUUID(), email, pw, meta }; await db.query('insert into auth.users(id,email) values($1,$2)', [u.id, email]); return u; };
   const como = async (uid, sql, args) => {
     const c = await db.connect();
-    try { await c.query('begin'); await c.query('set local role authenticated'); await c.query("select set_config('t.uid',$1,true)", [uid]); const r = await c.query(sql, args); await c.query('commit'); return r.rows[0].v; }
+    try { await c.query('begin'); await c.query(uid ? 'set local role authenticated' : 'set local role anon'); await c.query("select set_config('t.uid',$1,true)", [uid || '']); const r = await c.query(sql, args); await c.query('commit'); return r.rows[0].v; }
     catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
   };
   const srv = http.createServer(async (q, r) => {
@@ -29,6 +29,7 @@ module.exports = async banco => {
       if (u.pathname === '/auth/v1/logout') return fim(undefined, 204);
       if (u.pathname === '/auth/v1/recover') return fim({});
       if (u.pathname === '/auth/v1/verify') { const x = convites[corpo.token_hash]; delete convites[corpo.token_hash]; return x ? fim(sessao(x)) : fim({ code: 'otp_expired', message: 'Token has expired or is invalid' }, 403); }
+      if (u.pathname === '/rest/v1/rpc/planos_publicos') return fim(await como(null, 'select public.planos_publicos() v'));
       if (!eu) return fim({ message: 'sem_login' }, 401);
       if (u.pathname === '/auth/v1/user') { if (q.method === 'PUT' && corpo.password) eu.pw = corpo.password; return fim(pub(eu)); }
       const rpc = u.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);

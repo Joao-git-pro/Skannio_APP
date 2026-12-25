@@ -1,5 +1,5 @@
 /* Skannio — service worker: abre sem internet e atualiza em segundo plano */
-var VERSAO='skannio-2026-12-25-4';
+var VERSAO='skannio-2026-12-25-5';
 var ARQUIVOS=[
   './',
   './index.html',
@@ -32,7 +32,7 @@ self.addEventListener('activate',function(e){
 });
 self.addEventListener('fetch',function(e){
   var r=e.request;if(r.method!=='GET')return;
-  var u=new URL(r.url);if(u.origin!==location.origin||/\/(admin|termos|privacidade)(\/|$)/.test(u.pathname))return; /* painel do administrador geral e textos legais sempre vêm da rede */
+  var u=new URL(r.url);if(u.origin!==location.origin||/\/(admin|planos|termos|privacidade)(\/|$)/.test(u.pathname))return; /* painel do administrador geral, página de vendas e textos legais sempre vêm da rede */
   e.respondWith(caches.open(VERSAO).then(function(c){
     return c.match(r,{ignoreSearch:true}).then(function(hit){
       var rede=fetch(r).then(function(res){if(res&&res.ok)c.put(r,res.clone());return res;}).catch(function(){return hit||(r.mode==='navigate'?c.match('./index.html'):undefined);});
