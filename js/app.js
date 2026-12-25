@@ -1614,7 +1614,7 @@ function rowsFila(){
   var q=(ui.fq||'').toLowerCase(),list=S.returns.filter(function(r){return (!ui.ff||r.status===ui.ff)&&match(q,r.id+' '+r.pedido+' '+r.produto+' '+r.motivo+' '+r.codigo);});
   return {total:list.length,html:list.slice(0,LIM).map(function(r){
     var act=r.status==='Em análise'?'<span class="acts"><button class="btn sm" data-act="dev-fin" data-id="'+r.id+'" data-d="estoque">Ao estoque</button><button class="btn sm" data-act="dev-fin" data-id="'+r.id+'" data-d="descarte">Descartar</button><button class="btn sm" data-act="dev-fin" data-id="'+r.id+'" data-d="fornecedor">Fornecedor</button></span>':'<span class="hint">—</span>';
-    return '<tr><td class="m">'+fmtDT(r.ts)+'</td><td class="m">'+esc(r.pedido||r.id)+'</td><td>'+esc(r.produto)+'</td><td>'+esc(r.motivo)+'</td><td>'+lbl(CONDS,r.condicao)+'</td><td>'+lbl(DESTS,r.destino)+'</td><td><span class="st '+(r.status==='Concluída'?'s2':'s1')+'">'+r.status+'</span></td><td>'+(r.fotos&&r.fotos.length?'<button class="btn sm" data-act="foto-ver" data-id="'+r.id+'">Ver ('+r.fotos.length+')</button>':'<span class="hint">—</span>')+'</td><td>'+act+'</td></tr>';
+    return '<tr><td class="m">'+fmtDT(r.ts)+'</td><td class="m">'+esc(r.pedido||r.id)+'</td><td>'+esc(r.produto)+'</td><td>'+esc(r.motivo)+'</td><td>'+esc(lbl(CONDS,r.condicao))+'</td><td>'+esc(lbl(DESTS,r.destino))+'</td><td><span class="st '+(r.status==='Concluída'?'s2':'s1')+'">'+r.status+'</span></td><td>'+(r.fotos&&r.fotos.length?'<button class="btn sm" data-act="foto-ver" data-id="'+r.id+'">Ver ('+r.fotos.length+')</button>':'<span class="hint">—</span>')+'</td><td>'+act+'</td></tr>';
   }).join('')||noRows(9)};
 }
 function rowsFor(){var k=ui.view+':'+subOf(ui.view);return {'est:s':rowsSaldo,'est:m':rowsMov,'vendas:l':rowsVendas,'dev:f':rowsFila,'fin:c':rowsContas}[k];}
@@ -1724,21 +1724,26 @@ function cartScan(raw){
   var l=ui.cart.filter(function(x){return x.sku===p.sku;})[0];
   if(l)l.qtd++;else ui.cart.push({sku:p.sku,qtd:1});
   var q=(l?l.qtd:1),low=p.saldo<q;
-  ui.res2={tone:low?'warn':'ok',title:low?'Saldo baixo':'No carrinho',big:p.nome,lines:[brl(p.preco)+'. Saldo: '+p.saldo+(low?', menos do que tem no carrinho.':'.')]};
+  ui.res2={tone:low?'warn':'ok',title:low?'Saldo baixo':'No carrinho',big:p.nome,lines:[brl(precoDe(p,ui.cartm.canal))+'. Saldo: '+p.saldo+(low?', menos do que tem no carrinho.':'.')]};
   fb(low?'warn':'ok');render();
+}
+/* Soma o que os itens tiram de cada produto, abrindo os kits: o componente vendido também avulso conta duas vezes. */
+function semSaldo(l){
+  var usa={};l.forEach(function(i){var p=prodBySku(i.sku);if(p)(p.kit||[{sku:p.sku,qtd:1}]).forEach(function(c){usa[c.sku]=(usa[c.sku]||0)+c.qtd*i.qtd;});});
+  return Object.keys(usa).map(prodBySku).filter(function(p){return p&&p.saldo<usa[p.sku];}).map(function(p){return p.nome+' (saldo '+p.saldo+')';});
 }
 function cartDo(force){
   if(!ui.cart.length)return;
-  var sem=ui.cart.map(function(l){var p=prodBySku(l.sku);return p&&p.saldo<l.qtd?p.nome+' (saldo '+p.saldo+')':'';}).filter(Boolean);
+  var sem=semSaldo(ui.cart);
   if(sem.length&&!(force&&me.perfil==='admin')){
     ui.confirm=me.perfil==='admin'?'semsaldo':null;
     ui.res2={tone:'bad',title:'Sem saldo',big:'Venda não registrada',lines:[sem.join(', '),me.perfil==='admin'?'Confira o produto ou confirme a venda mesmo assim.':'Só o administrador pode vender sem saldo.']};
     fb('bad');render();return;
   }
-  var ts=Date.now(),ped=(ui.cartm.pedido||'').trim(),tot=0,warn=[];
-  ui.cart.forEach(function(l,i){var p=prodBySku(l.sku);if(!p)return;var v=Math.round(precoDe(p,ui.cartm.canal)*l.qtd*100)/100;tot+=v;if(p.saldo<l.qtd)warn.push(p.nome);S.sales.unshift({id:'V'+rid()+i,ts:ts,canal:ui.cartm.canal,sku:p.sku,produto:p.nome,qtd:l.qtd,valor:v,custo:p.custo,pedido:ped,op:me.nome});mov('venda',p.sku,-l.qtd,ped||'Balcão');});
+  var ts=Date.now(),ped=(ui.cartm.pedido||'').trim(),tot=0;
+  ui.cart.forEach(function(l,i){var p=prodBySku(l.sku);if(!p)return;var v=Math.round(precoDe(p,ui.cartm.canal)*l.qtd*100)/100;tot+=v;S.sales.unshift({id:'V'+rid()+i,ts:ts,canal:ui.cartm.canal,sku:p.sku,produto:p.nome,qtd:l.qtd,valor:v,custo:p.custo,pedido:ped,op:me.nome});mov('venda',p.sku,-l.qtd,ped||'Balcão');});
   save();ui.cart=[];ui.cartm.pedido='';ui.confirm=null;
-  ui.res2={tone:warn.length?'warn':'ok',title:'Venda registrada',big:brl(tot),lines:warn.length?['Saldo insuficiente em: '+warn.join(', ')+'. Confira o estoque.']:['Estoque atualizado.']};
+  ui.res2={tone:sem.length?'warn':'ok',title:'Venda registrada',big:brl(tot),lines:sem.length?['Saldo insuficiente em: '+sem.join(', ')+'. Confira o estoque.']:['Estoque atualizado.']};
   render();
 }
 function viewVendas(){
@@ -1761,7 +1766,7 @@ function viewVendas(){
      +'<div class="two"><div class="card"><h2 class="disp ct">Por canal</h2>'+(canais.length?'<table class="mini"><thead><tr><th>Canal</th><th>Faturamento</th><th>Margem</th></tr></thead><tbody>'+canais.map(function(k){var c=cn[k];return '<tr><td>'+esc(k)+bar(c.v,cn[canais[0]].v)+'</td><td class="m">'+brl(c.v)+'</td><td class="m">'+pct(c.l,c.v)+'%</td></tr>';}).join('')+'</tbody></table>':'<p class="hint">Sem dados ainda.</p>')+'</div><div class="card"><h2 class="disp ct">Mais vendidos, em unidades</h2>'+barsHTML(top)+'</div>'
      +'<div class="card"><h2 class="disp ct">Meta do mês</h2><p class="total">'+brl(mes)+'</p>'+(S.meta?bar(Math.min(mes,S.meta),S.meta)+'<p class="hint">'+pct(mes,S.meta)+'% de '+brl(S.meta)+'. '+(mes<S.meta?'Faltam '+brl(S.meta-mes)+'.':'Meta batida.')+'</p>':'<p class="hint">Defina uma meta para acompanhar o mês.</p>')+(me.perfil==='admin'?'<label class="field"><span>Meta (R$)</span><input id="meta" type="text" inputmode="decimal" value="'+(S.meta?S.meta.toLocaleString('pt-BR'):'')+'"></label>':'')+'</div></div>';
   }else if(s==='b'){
-    var tot=0,rows=ui.cart.map(function(l,i){var p=prodBySku(l.sku);var v=p?p.preco*l.qtd:0;tot+=v;return '<tr><td>'+esc(p?p.nome:l.sku)+'</td><td><span class="acts" style="flex-wrap:nowrap"><button class="btn sm" data-act="cart-q" data-i="'+i+'" data-d="-1" aria-label="Menos um">−</button><b class="mono">'+l.qtd+'</b><button class="btn sm" data-act="cart-q" data-i="'+i+'" data-d="1" aria-label="Mais um">+</button></span></td><td class="m">'+brl(v)+'</td><td><button class="btn sm" data-act="cart-del" data-i="'+i+'">Remover</button></td></tr>';}).join('');
+    var tot=0,rows=ui.cart.map(function(l,i){var p=prodBySku(l.sku);var v=p?Math.round(precoDe(p,ui.cartm.canal)*l.qtd*100)/100:0;tot+=v;return '<tr><td>'+esc(p?p.nome:l.sku)+'</td><td><span class="acts" style="flex-wrap:nowrap"><button class="btn sm" data-act="cart-q" data-i="'+i+'" data-d="-1" aria-label="Menos um">−</button><b class="mono">'+l.qtd+'</b><button class="btn sm" data-act="cart-q" data-i="'+i+'" data-d="1" aria-label="Mais um">+</button></span></td><td class="m">'+brl(v)+'</td><td><button class="btn sm" data-act="cart-del" data-i="'+i+'">Remover</button></td></tr>';}).join('');
     body='<div class="bip"><div class="col"><section class="card lbl"><div class="cell"><form id="vndForm" class="scan" autocomplete="off"><label class="field"><span>Código de barras do produto vendido</span><input id="vndIn" data-scan type="text" autocomplete="off" spellcheck="false" placeholder="Bipe cada produto"></label></form></div>'
      +'<div id="res2" class="res idle" aria-live="assertive"></div></section>'+(S.sample?'<div class="try">Testar sem leitor: <button class="btn sm" data-act="cart-sim">Produto de exemplo</button></div>':'')+'</div>'
      +'<aside class="card"><h3 class="disp">Carrinho</h3>'
@@ -1852,6 +1857,12 @@ function devRepetida(d,pr){
   var o=findOrder(ped);if(!o)return 'confirma';
   var tem=itens(o).filter(function(i){var p=itemProd(i);return pr?p&&p.sku===pr.sku:i.nome.toLowerCase()===nome;}).reduce(function(a,i){return a+i.qtd;},0);
   return tem?(ja>=tem?'bloqueia':''):'confirma';
+}
+/* A unidade devolvida vale o que foi cobrado por ela. Sem a venda (o galpão não recebe as vendas), usa o pedido e, por fim, a tabela do canal. */
+function devValor(pedido,p,canal){
+  var v=S.sales.filter(function(s){return s.pedido===pedido&&s.sku===p.sku;})[0];if(v)return Math.round(v.valor/v.qtd*100)/100;
+  var o=pedido?orderById(pedido):null,i=o&&itens(o).filter(function(x){return x.vt!=null&&itemProd(x)===p;})[0];
+  return i?Math.round(i.vt/i.qtd*100)/100:precoDe(p,canal);
 }
 function devFin(id,dest){
   var r=S.returns.filter(function(x){return x.id===id;})[0];if(!r||r.status!=='Em análise')return;
@@ -2582,11 +2593,13 @@ function viewFin(){
     var dv=S.returns.filter(function(x){return x.ts>=mr[0]&&x.ts<mr[1];}).reduce(function(a,x){return a+(x.valor||0);},0);
     var desp={},dt=0;S.contas.forEach(function(c){if(c.tipo==='pagar'&&c.cat!=='Mercadoria'){var pv=ctPgEntre(c,mr[0],mr[1]);if(pv){desp[c.cat]=(desp[c.cat]||0)+pv;dt+=pv;}}});
     var outras=S.contas.filter(function(c){return c.tipo==='receber'&&c.cat==='Outras receitas';}).reduce(function(a,c){return a+ctPgEntre(c,mr[0],mr[1]);},0);
-    var lb=r.fat-dv-r.taxa-r.custo,res=lb-dt+outras;
+    /* O que voltou para a prateleira não é custo: vai ser vendido de novo. */
+    var volta=S.returns.reduce(function(a,x){var p=x.ts>=mr[0]&&x.ts<mr[1]&&x.destino==='estoque'&&x.sku?prodBySku(x.sku):null;return a+(p?p.custo:0);},0);
+    var lb=r.fat-dv-r.taxa-r.custo+volta,res=lb-dt+outras;
     var mn=new Date(mr[0]).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
     function ln(t,v,cls){return '<tr class="'+(cls||'')+'"><td>'+t+'</td><td class="m r">'+brl(v)+'</td><td class="m r">'+(r.fat?pctf(v/r.fat*100):'—')+'</td></tr>';}
     var dre='<div class="tbl-wrap fixa"><table class="dre" style="min-width:460px"><thead><tr><th>Resultado de '+esc(mn)+'</th><th class="r">Valor</th><th class="r">% da receita</th></tr></thead><tbody>'
-      +ln('Receita de vendas',r.fat,'tt')+ln('(−) Devoluções',-dv)+ln('(−) Taxas e comissões dos canais',-r.taxa)+ln('(−) Custo das mercadorias vendidas',-r.custo)+ln('= Lucro bruto',lb,'tt')
+      +ln('Receita de vendas',r.fat,'tt')+ln('(−) Devoluções',-dv)+ln('(−) Taxas e comissões dos canais',-r.taxa)+ln('(−) Custo das mercadorias vendidas',-r.custo)+(volta?ln('(+) Custo do que voltou ao estoque',volta):'')+ln('= Lucro bruto',lb,'tt')
       +Object.keys(desp).sort(function(a,b){return desp[b]-desp[a];}).map(function(k){return ln('(−) '+esc(k),-desp[k]);}).join('')
       +(outras?ln('(+) Outras receitas',outras):'')+ln('= Resultado do mês',res,'tt '+(res<0?'neg':'pos'))+'</tbody></table></div>';
     var fx=[0,0,0,0],fl=['Vencidas','Próximos 7 dias','8 a 15 dias','16 a 30 dias'];
@@ -3513,7 +3526,7 @@ document.addEventListener('change',function(e){
   if(t.id==='efmt'){S.efmt=t.value;save();etqRefresh(false);return;}
   var mm=setModel(t);
   if(mm==='dev.condicao'){ui.dev.destino={novo:'estoque',avariado:'descarte',defeito:'fornecedor',incompleto:'analise'}[t.value]||'analise';render();return;}
-  if(mm==='dev.sku'){render();return;}
+  if(mm==='dev.sku'||mm==='cartm.canal'){render();return;}
   if(mm)return;
   if(t.id==='ff'){ui.ff=t.value;refreshRows();return;}
   if(t.id==='devFoto'){if(t.files&&t.files.length)addFotos(t.files);return;}
@@ -3587,7 +3600,7 @@ document.addEventListener('submit',function(e){
     if(rep==='bloqueia'){ui.res2={tone:'bad',title:'Já registrada',big:'Pedido '+d.pedido.trim(),lines:['Todas as unidades deste produto já voltaram.','Veja o registro na aba Fila.']};fb('bad');render();return;}
     if(rep==='confirma'&&ui.confirm!=='devrep'){ui.confirm='devrep';ui.res2={tone:'warn',title:'Pode ser repetida',big:'Pedido '+d.pedido.trim(),lines:['Já existe uma devolução deste pedido e produto.','Se for outra unidade, registre de novo para confirmar.']};fb('warn');render();return;}
     ui.confirm=null;
-    var rt={id:'D'+Date.now().toString(36).toUpperCase()+Math.floor(Math.random()*1296).toString(36).toUpperCase(),ts:Date.now(),pedido:(d.pedido||'').trim(),codigo:d.codigo||'',canal:d.canal,sku:pr?pr.sku:'',produto:pr?pr.nome:((d.livre||'').trim()||'Produto não cadastrado'),motivo:d.motivo,condicao:d.condicao,destino:d.destino,obs:(d.obs||'').trim(),valor:pr?pr.preco:0,status:d.destino==='analise'?'Em análise':'Concluída',fotos:ui.devFotos.slice(),op:me.nome};
+    var rt={id:'D'+Date.now().toString(36).toUpperCase()+Math.floor(Math.random()*1296).toString(36).toUpperCase(),ts:Date.now(),pedido:(d.pedido||'').trim(),codigo:d.codigo||'',canal:d.canal,sku:pr?pr.sku:'',produto:pr?pr.nome:((d.livre||'').trim()||'Produto não cadastrado'),motivo:d.motivo,condicao:d.condicao,destino:d.destino,obs:(d.obs||'').trim(),valor:pr?devValor((d.pedido||'').trim(),pr,d.canal):0,status:d.destino==='analise'?'Em análise':'Concluída',fotos:ui.devFotos.slice(),op:me.nome};
     S.returns.unshift(rt);
     if(rt.destino==='estoque'&&rt.sku)mov('devolucao',rt.sku,1,rt.id);
     save();ui.dev=newDev();ui.devFotos=[];
@@ -3982,7 +3995,7 @@ IG.LISTA.forEach(function(c){if(c.g!=='log'&&!IMP_ORIG[c.id])IMP_ORIG[c.id]=c.ca
 var GS=window.SkannioGestao({
   get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,brl:brl,n2:n2,num:num,pctf:pctf,fmtTs:fmtTs,fmtDT:fmtDT,todayISO:todayISO,startOfDay:startOfDay,rid:rid,
   CANAIS:CANAIS,COLETA:COLETA_PADRAO,CATS_P:CATS_P,CATS_R:CATS_R,head:head,subs:subs,cur:cur,opts:opts,vazio:vazio,noRows:noRows,barsHTML:barsHTML,abrePainel:abrePainel,fechaPainel:fechaPainel,
-  prodBySku:prodBySku,prodByCode:prodByCode,precoDe:precoDe,mov:mov,kitSaldos:kitSaldos,reservas:reservas,orderById:orderById,resumoItens:resumoItens,saleCusto:saleCusto,saleTaxa:saleTaxa,salesRange:salesRange,ctRest:ctRest,ctPg:ctPg,ctById:ctById,
+  prodBySku:prodBySku,prodByCode:prodByCode,precoDe:precoDe,mov:mov,semSaldo:semSaldo,kitSaldos:kitSaldos,reservas:reservas,orderById:orderById,resumoItens:resumoItens,saleCusto:saleCusto,saleTaxa:saleTaxa,salesRange:salesRange,ctRest:ctRest,ctPg:ctPg,ctById:ctById,
   save:save,render:render,toast:toast,allowed:allowed,csvDown:csvDown,readTxt:readTxt,copiar:copiar,zxLoad:zxLoad,nvDel:nvDel,arqDelVenda:function(id){arqDel('vendas',id);},NAV:NAV,ICON:ICON,painelPedido:painelPedido,painelProduto:painelProduto,auditLog:auditLog
 });
 /* ---------- Início ---------- */

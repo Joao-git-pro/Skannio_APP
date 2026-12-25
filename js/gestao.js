@@ -166,7 +166,8 @@ function painelPv(id,aviso){
   function bt(a,t,c){return '<button class="btn'+(c?' '+c:'')+'" data-act="'+a+'" data-id="'+esc(id)+'">'+t+'</button>';}
   if(k==='aberto')b=bt('x-pv-apr','Aprovar e reservar estoque','pri')+bt('x-pv-ed','Editar');
   if(k==='aprovado')b='<div class="xenv">'+campo('Gaiola ou transportadora','<input type="text" id="xcol" maxlength="40" value="'+esc(col)+'">')+bt('x-pv-exp','Mandar para a expedição','pri')+'</div>'+(pergunta('pvs:'+id)?bt('x-pv-dir','Entregar mesmo sem saldo','bad'):bt('x-pv-dir','Entregar agora, sem expedição'))+bt('x-pv-ed','Editar');
-  if(k==='enviando')b='<p>Está em Pacotes como <b class="mono">'+esc(o.exp)+'</b>. O estoque baixa quando o galpão conferir.</p>'+bt('x-pv-pac','Abrir pacote');
+  if(k==='enviando'&&p&&p.canc)b='<p>O pacote <b class="mono">'+esc(o.exp)+'</b> foi cancelado em Pacotes e não vai sair. Reative o pacote por lá ou cancele este pedido.</p>'+bt('x-pv-pac','Abrir pacote');
+  else if(k==='enviando')b='<p>Está em Pacotes como <b class="mono">'+esc(o.exp)+'</b>. O estoque baixa quando o galpão conferir.</p>'+bt('x-pv-pac','Abrir pacote');
   if(k==='atendido')b=p?bt('x-pv-pac','Abrir pacote'):'';
   K.abrePainel('Pedido '+esc(o.num),(aviso?'<div class="alert">'+esc(aviso)+'</div>':'')+'<p>'+tag(SIT,k)+' '+esc(o.canal)+', '+K.fmtTs(o.ts)+'</p>'+(o.cli?'<p><button class="lk" data-act="x-cli" data-id="'+esc(o.cli)+'">'+esc(o.nome)+'</button></p>':'')+detalhe(o)
    +(b?'<h3>Próximo passo</h3><div class="acts">'+b+'</div>':'')
@@ -448,8 +449,7 @@ var ACT={
     var rv=K.reservas(),f=o.itens.filter(function(i){var p=K.prodBySku(i.sku);return p&&p.saldo<(rv[i.sku]||0);}).map(function(i){return i.nome;});painelPv(id,f.length?'Aprovado, mas o estoque não cobre tudo o que está reservado: '+f.join(', ')+'.':'');},
   'pv-exp':function(id){var o=byId(S().pvendas,id),c=K.$('#xcol').value.trim();if(!o||o.st!=='aprovado'||o.exp)return;if(!c){K.toast('Informe a gaiola ou a transportadora.');return;}expedir(o,c);K.save();K.render();painelPv(id);K.toast(o.num+' está na expedição.');},
   'pv-dir':function(id){var o=byId(S().pvendas,id);if(!o||o.st!=='aprovado'||o.exp)return;
-    var pre={};o.itens.forEach(function(i){var p=K.prodBySku(i.sku);if(p)(p.kit||[{sku:p.sku,qtd:1}]).forEach(function(c){pre[c.sku]=(pre[c.sku]||0)+c.qtd*i.qtd;});});
-    var f=Object.keys(pre).filter(function(k){var p=K.prodBySku(k);return p&&p.saldo<pre[k];}).map(function(k){var p=K.prodBySku(k);return p.nome+' (saldo '+p.saldo+')';});
+    var f=K.semSaldo(o.itens);
     if(f.length&&!(adm()&&pergunta('pvs:'+id))){if(adm())ui.confirm='pvs:'+id;painelPv(id,'Sem saldo: '+f.join(', ')+'.'+(adm()?'':' Só o administrador pode entregar sem saldo.'));return;}
     ui.confirm=null;entregar(o);K.save();K.render();painelPv(id);K.toast('Pedido atendido. Estoque baixado.');},
   'pv-pac':function(id){var o=byId(S().pvendas,id);if(o&&o.exp)K.painelPedido(o.exp);},
