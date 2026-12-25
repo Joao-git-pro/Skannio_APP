@@ -1,4 +1,5 @@
 // Skannio — função "conectores": guarda as chaves das APIs e busca pedidos no Bling, no Tiny, no Mercado Livre, na Shopee, na Magalu, na Nuvemshop e no WooCommerce.
+// Quando a loja pede, também envia estoque e preço para o Mercado Livre, a Shopee, a Magalu, a Nuvemshop e o WooCommerce.
 // As chaves nunca voltam para o navegador. O app só recebe a lista de pedidos já no formato do Skannio.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -24,6 +25,8 @@ const NOMES: Record<Conector, string> = { bling: "Bling", tiny: "Tiny", ml: "Mer
 // Nestes, a loja cola a chave dela. Nos outros, ela autoriza no site do canal.
 const COM_CHAVE: Conector[] = ["tiny", "woo"];
 type Linha = { pedido: string; codigo: string; produto: string; sku: string; qtd: number; canal: string; coleta: string; rastreio: string; status: string };
+// Vendido no canal, mas ainda não pronto para expedir. O app desconta do estoque que oferece.
+type Espera = { pedido: string; sku: string; nome: string; qtd: number };
 type Segredos = Record<string, unknown>;
 
 class Falha extends Error { constructor(msg: string, public codigo = 400) { super(msg); } }
@@ -101,7 +104,7 @@ async function spToken(caminho: string, corpo: Record<string, unknown>) {
   return { access_token: j.access_token, refresh_token: j.refresh_token, expira: Date.now() + (Number(j.expire_in) || 14400) * 1000 };
 }
 /* Magalu: o código é trocado com JSON e a renovação vai como formulário, como pede a documentação do ID Magalu. */
-const MG_ESCOPOS = "open:order-order-seller:read open:order-delivery-seller:read";
+const MG_ESCOPOS = "open:order-order-seller:read open:order-delivery-seller:read open:portfolio-stocks-seller:read open:portfolio-stocks-seller:write open:portfolio-prices-seller:write";
 async function mgToken(form: Record<string, string>) {
   const ap = app("mg", {}), corpo = { ...form, client_id: ap.id, client_secret: ap.secret }, renova = form.grant_type === "refresh_token";
   const r = await fetch("https://id.magalu.com/oauth/token", { method: "POST", headers: { "Content-Type": renova ? "application/x-www-form-urlencoded" : "application/json", Accept: "application/json" }, body: renova ? new URLSearchParams(corpo) : JSON.stringify(corpo) });
@@ -260,7 +263,8 @@ async function mlPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
     if (!porEnvio.has(sid)) porEnvio.set(sid, []);
     porEnvio.get(sid)!.push(o);
   }
-  const linhas: Linha[] = [];
+  const linhas: Linha[] = [], espera: Espera[] = [];
+  const aguarda = (os: any[]) => { for (const o of os) for (const it of o.order_items ?? []) espera.push({ pedido: txt(o.pack_id || o.id), sku: txt(it?.item?.seller_sku), nome: txt(it?.item?.title), qtd: Number(it?.quantity) || 1 }); };
   let pulados = 0, full = 0, fora = 0, feitos = 0, restantes = 0;
   const ids = [...porEnvio.keys()];
   for (let i = 0; i < ids.length; i += 5) {
@@ -274,10 +278,10 @@ async function mlPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
     const envios = await Promise.all(lote.map((sid) => mlGet(tk, `/shipments/${sid}`, true).catch(() => null)));
     lote.forEach((sid, k) => {
       const sh = envios[k];
-      if (!sh) return;
+      if (!sh) { aguarda(porEnvio.get(sid)!); return; }
       const tipo = txt(sh?.logistic?.type || sh?.logistic_type);
       if (tipo === "fulfillment") { full++; return; }
-      if (txt(sh.status) !== "ready_to_ship") { fora++; return; }
+      if (txt(sh.status) !== "ready_to_ship") { fora++; if (/^(pending|handling)$/.test(txt(sh.status))) aguarda(porEnvio.get(sid)!); return; }
       const os = porEnvio.get(sid)!;
       const ped = txt(os[0].pack_id || os[0].id);
       for (const o of os) for (const it of o.order_items ?? []) {
@@ -285,7 +289,7 @@ async function mlPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
       }
     });
   }
-  return { linhas, pulados, restantes, full, fora, semEnvio };
+  return { linhas, pulados, restantes, full, fora, semEnvio, espera };
 }
 
 /* ---------------- Shopee ---------------- */
@@ -302,7 +306,7 @@ async function spGet(tk: string, loja: string, caminho: string, extra: Record<st
 async function spPedidos(loja: string, s: Segredos, op: Record<string, unknown>, conhecidos: Set<string>, limite: number) {
   const tk = await tokenValido(loja, "sp", s), shop = txt(s.sp_loja);
   const ate = Math.floor(Date.now() / 1000), de = ate - Math.min(Number(op.dias) || 15, 15) * 86400 + 60; // a Shopee aceita no máximo 15 dias
-  const ids: string[] = [];
+  const ids: string[] = [], semPacote: string[] = [], espera: Espera[] = [];
   let pulados = 0, full = 0, fora = 0;
   // PROCESSED é o pedido com envio já organizado: só ele tem código de rastreio para bipar.
   for (const st of ["PROCESSED", "READY_TO_SHIP"]) {
@@ -310,7 +314,7 @@ async function spPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
       const j = await spGet(tk, shop, "/order/get_order_list", { time_range_field: "create_time", time_from: String(de), time_to: String(ate), page_size: "100", order_status: st, ...(cursor ? { cursor } : {}) });
       for (const o of j.order_list ?? []) {
         if (conhecidos.has(txt(o.order_sn))) pulados++;
-        else if (st === "READY_TO_SHIP") fora++;
+        else if (st === "READY_TO_SHIP") { fora++; semPacote.push(txt(o.order_sn)); }
         else ids.push(txt(o.order_sn));
       }
       if (!j.more || !j.next_cursor) break;
@@ -318,19 +322,24 @@ async function spPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
     }
   }
   const linhas: Linha[] = [], agora = ids.slice(0, limite);
+  const aguarda = (o: any) => { for (const it of o.item_list ?? []) espera.push({ pedido: txt(o.order_sn), sku: txt(it.model_sku) || txt(it.item_sku), nome: txt(it.item_name), qtd: Number(it.model_quantity_purchased) || 1 }); };
+  for (let i = 0; i < semPacote.length; i += 50) {
+    const j = await spGet(tk, shop, "/order/get_order_detail", { order_sn_list: semPacote.slice(i, i + 50).join(","), response_optional_fields: "item_list,fulfillment_flag" });
+    for (const o of j.order_list ?? []) if (txt(o.fulfillment_flag) !== "fulfilled_by_shopee") aguarda(o);
+  }
   for (let i = 0; i < agora.length; i += 50) {
     const j = await spGet(tk, shop, "/order/get_order_detail", { order_sn_list: agora.slice(i, i + 50).join(","), response_optional_fields: "item_list,shipping_carrier,fulfillment_flag" });
     for (const o of j.order_list ?? []) {
       if (txt(o.fulfillment_flag) === "fulfilled_by_shopee") { full++; continue; }
       const sn = txt(o.order_sn), rast = txt((await spGet(tk, shop, "/logistics/get_tracking_number", { order_sn: sn })).tracking_number);
-      if (!rast) { fora++; continue; }
+      if (!rast) { fora++; aguarda(o); continue; }
       for (const it of o.item_list ?? []) {
         linhas.push({ pedido: sn, codigo: rast, produto: [txt(it.item_name), txt(it.model_name)].filter(Boolean).join(" "), sku: txt(it.model_sku) || txt(it.item_sku), qtd: Number(it.model_quantity_purchased) || 1, canal: "Shopee", coleta: txt(o.shipping_carrier), rastreio: rast, status: "pronto para enviar" });
       }
       await dormir(120);
     }
   }
-  return { linhas, pulados, restantes: ids.length - agora.length, full, fora };
+  return { linhas, pulados, restantes: ids.length - agora.length, full, fora, espera };
 }
 
 /* ---------------- Magalu ---------------- */
@@ -346,7 +355,7 @@ async function mgGet(tk: string, caminho: string) {
 }
 async function mgPedidos(loja: string, s: Segredos, op: Record<string, unknown>, conhecidos: Set<string>, limite: number) {
   const tk = await tokenValido(loja, "mg", s), desde = encodeURIComponent(hojeMenos(Number(op.dias) || 15).toISOString());
-  const linhas: Linha[] = [];
+  const linhas: Linha[] = [], espera: Espera[] = [];
   let pulados = 0, full = 0, fora = 0, feitos = 0, restantes = 0;
   // A etiqueta só sai depois da nota: "invoiced" é o que está pronto para bipar, "approved" ainda espera a nota.
   for (const st of ["invoiced", "approved"]) {
@@ -358,7 +367,7 @@ async function mgPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
         const ped = txt(e.code) || txt(e.id);
         if (conhecidos.has(ped)) { pulados++; continue; }
         if (/fulfillment/i.test(JSON.stringify(e?.shipping?.provider ?? ""))) { full++; continue; }
-        if (st === "approved") { fora++; continue; }
+        if (st === "approved") { fora++; for (const it of e.items ?? []) espera.push({ pedido: ped, sku: txt(it?.info?.sku), nome: txt(it?.info?.name), qtd: Number(it?.quantity) || 1 }); continue; }
         if (feitos >= limite) { restantes++; continue; }
         feitos++;
         for (const it of e.items ?? []) linhas.push({ pedido: ped, codigo: ped, produto: txt(it?.info?.name), sku: txt(it?.info?.sku), qtd: Number(it?.quantity) || 1, canal: "Magalu", coleta: txt(e?.shipping?.provider?.name), rastreio: "", status: "pronto para enviar" });
@@ -367,7 +376,7 @@ async function mgPedidos(loja: string, s: Segredos, op: Record<string, unknown>,
       if (!d.length || !j?.meta?.links?.next) break;
     }
   }
-  return { linhas, pulados, restantes, full, fora };
+  return { linhas, pulados, restantes, full, fora, espera };
 }
 
 /* ---------------- Nuvemshop ---------------- */
@@ -414,19 +423,25 @@ function wooBase(v: string) {
   return u.origin + u.pathname.replace(/\/+$/, "");
 }
 const interno = (ip: string) => /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(ip) || /^(::|fc|fd|fe[89ab])/i.test(ip);
-async function wooGet(s: Segredos, caminho: string) {
+async function wooChama(s: Segredos, caminho: string, corpo?: unknown): Promise<any> {
   const base = wooBase(txt(s.url));
   for (const tipo of ["A", "AAAA"] as const) {
     const ips = await Deno.resolveDns(new URL(base).hostname, tipo).catch(() => [] as string[]);
     if (ips.some(interno)) throw new Falha("Use o endereço público da loja.");
   }
-  const r = await fetch(`${base}/wp-json/wc/v3${caminho}`, { redirect: "manual", signal: AbortSignal.timeout(20000), headers: { Authorization: basic(txt(s.consumer_key), txt(s.consumer_secret)), Accept: "application/json" } })
+  const r = await fetch(`${base}/wp-json/wc/v3${caminho}`, { method: corpo ? "POST" : "GET", body: corpo ? JSON.stringify(corpo) : undefined, redirect: "manual", signal: AbortSignal.timeout(20000), headers: { Authorization: basic(txt(s.consumer_key), txt(s.consumer_secret)), Accept: "application/json", ...(corpo ? { "Content-Type": "application/json" } : {}) } })
     .catch(() => { throw new Falha("WooCommerce: não consegui abrir o site da loja. Confira o endereço."); });
   if (r.status >= 300 && r.status < 400) throw new Falha("WooCommerce: o site redireciona para outro endereço. Use o endereço final da loja, com ou sem www.");
+  if (corpo && (r.status === 401 || r.status === 403)) throw new SemAcesso("WooCommerce: a chave só permite leitura. Gere uma com permissão de leitura e escrita e troque em Alterar chaves.");
   if (r.status === 401 || r.status === 403) throw new Falha("WooCommerce: a loja recusou as chaves. Gere uma chave com permissão de leitura.");
   if (r.status === 404) throw new Falha("WooCommerce: não achei a API nesse endereço. Confira se o WooCommerce está ativo.");
   const j = await r.json().catch(() => null);
-  if (!r.ok || !Array.isArray(j)) throw new Falha("WooCommerce: a loja respondeu com erro " + r.status + ".");
+  if (!r.ok || !j) throw new Falha("WooCommerce: a loja respondeu com erro " + r.status + ".");
+  return j;
+}
+async function wooGet(s: Segredos, caminho: string) {
+  const j = await wooChama(s, caminho);
+  if (!Array.isArray(j)) throw new Falha("WooCommerce: a loja não devolveu uma lista. Confira o endereço.");
   return j as any[];
 }
 async function wooPedidos(s: Segredos, op: Record<string, unknown>, conhecidos: Set<string>, limite: number) {
@@ -457,6 +472,237 @@ async function buscar(loja: string, c: Conector, conhecidos: Set<string>, limite
   if (c === "nv") return await nvPedidos(s, op, conhecidos, limite);
   if (c === "woo") return await wooPedidos(s, op, conhecidos, limite);
   return await mlPedidos(loja, s, op, conhecidos, limite);
+}
+
+/* ---------------- Estoque e preço para o canal ---------------- */
+// Só roda quando a loja pede. Acha o anúncio pelo código do produto e troca o número de lá pelo do Skannio.
+// refs é o endereço do anúncio no canal: o app guarda e manda de volta, para não procurar de novo.
+type Envio = { sku: string; codigos: string[]; qtd: number; preco: number; refs: string[] };
+type Feito = { sku: string; st: "ok" | "nao" | "full" | "erro"; msg?: string; refs: string[] };
+class SemAcesso extends Falha {}
+const codigo = (v: unknown) => txt(v).toUpperCase();
+const temCodigo = (i: Envio, ...v: unknown[]) => v.some((x) => txt(x) && i.codigos.some((c) => codigo(c) === codigo(x)));
+const PESO = { nao: 0, full: 1, ok: 2, erro: 3 };
+function junta(l: Feito[], n: Feito) {
+  const a = l.find((x) => x.sku === n.sku);
+  if (!a) { l.push(n); return; }
+  if (PESO[n.st] > PESO[a.st]) a.st = n.st;
+  if (n.msg && !(a.msg ?? "").includes(n.msg)) a.msg = [a.msg, n.msg].filter(Boolean).join(" ");
+  a.refs = [...new Set([...a.refs, ...n.refs])];
+}
+// Uma chamada que pode gravar. Quem chama decide o que fazer com cada erro.
+async function api(url: string, metodo: string, cab: Record<string, string>, corpo?: unknown) {
+  for (let t = 0; t < 3; t++) {
+    const r = await fetch(url, { method: metodo, headers: { Accept: "application/json", ...(corpo === undefined ? {} : { "Content-Type": "application/json" }), ...cab }, body: corpo === undefined ? undefined : JSON.stringify(corpo), signal: AbortSignal.timeout(20000) });
+    if (r.status === 429) { await r.body?.cancel(); await dormir(1500); continue; }
+    return { st: r.status, ok: r.ok, j: await r.json().catch(() => ({})) as any };
+  }
+  throw new Falha("Muitas alterações seguidas. O canal pediu para esperar um minuto.");
+}
+// Cuida de um produto por vez até acabar o tempo. O que sobrar volta em "resto" e o app pede de novo.
+async function umPorUm(itens: Envio[], fim: number, f: (i: Envio) => Promise<Feito>) {
+  const feitos: Feito[] = [], resto: string[] = [];
+  for (const i of itens) {
+    if (Date.now() > fim) { resto.push(i.sku); continue; }
+    try { junta(feitos, await f(i)); } catch (e) {
+      if (e instanceof SemAcesso) throw e;
+      junta(feitos, { sku: i.sku, st: "erro", msg: e instanceof Error ? e.message : String(e), refs: i.refs });
+    }
+  }
+  return { feitos, resto };
+}
+
+async function mlEstoque(loja: string, s: Segredos, itens: Envio[], fim: number) {
+  const tk = await tokenValido(loja, "ml", s), uid = txt(s.ml_user), base = "https://api.mercadolibre.com", cab = { Authorization: "Bearer " + tk };
+  if (!uid) throw new Falha("Falta autorizar a conta do Mercado Livre.");
+  const eu = await mlGet(tk, `/users/${uid}`);
+  if ((eu?.tags ?? []).includes("warehouse_management")) throw new Falha("Esta conta divide o estoque entre vários depósitos no Mercado Livre. O envio do Skannio ainda não funciona com ela.");
+  return await umPorUm(itens, fim, async (i) => {
+    let ids = i.refs;
+    if (!ids.length) {
+      const achou = new Set<string>();
+      for (const c of i.codigos) for (const campo of ["seller_sku", "sku"]) {
+        const l = (await mlGet(tk, `/users/${uid}/items/search?${campo}=${encodeURIComponent(c)}`))?.results ?? [];
+        l.forEach((x: unknown) => achou.add(txt(x)));
+        if (l.length) break;
+      }
+      ids = [...achou];
+    }
+    const r: Feito[] = [{ sku: i.sku, st: "nao", refs: [] }];
+    for (const id of ids) {
+      const a = await mlGet(tk, `/items/${encodeURIComponent(id)}?include_attributes=all`);
+      if (txt(a?.status) === "closed") continue;
+      if (txt(a?.shipping?.logistic_type) === "fulfillment") { junta(r, { sku: i.sku, st: "full", refs: [id] }); continue; }
+      const vars: any[] = a?.variations ?? [], skuDe = (v: any) => (v?.attributes ?? []).find((x: any) => x?.id === "SELLER_SKU")?.value_name;
+      let corpo: Record<string, unknown> | null = null, msg: string | undefined;
+      if (vars.length) {
+        const meus = vars.filter((v) => temCodigo(i, skuDe(v), v?.seller_custom_field));
+        if (!meus.length && vars.length === 1) meus.push(vars[0]);
+        if (!meus.length) { junta(r, { sku: i.sku, st: "erro", msg: `O anúncio ${id} tem variações sem SKU. Preencha o SKU de cada uma.`, refs: [id] }); continue; }
+        // O preço é um só para todas as variações: só muda quando este produto é o anúncio inteiro.
+        const preco = i.preco > 0 && meus.length === vars.length;
+        if (i.preco > 0 && !preco) msg = `O preço do anúncio ${id} vale para todas as variações: mude por lá.`;
+        // Todas as variações vão no pedido, porque o Mercado Livre apaga as que faltarem.
+        if (meus.some((v) => v.available_quantity !== i.qtd || (preco && v.price !== i.preco))) corpo = { variations: vars.map((v) => meus.includes(v) ? { id: v.id, available_quantity: i.qtd, ...(preco ? { price: i.preco } : {}) } : { id: v.id }) };
+      } else if (a?.available_quantity !== i.qtd || (i.preco > 0 && a?.price !== i.preco)) corpo = { available_quantity: i.qtd, ...(i.preco > 0 ? { price: i.preco } : {}) };
+      if (corpo) {
+        const x = await api(`${base}/items/${encodeURIComponent(id)}`, "PUT", cab, corpo);
+        if (x.st === 401 || x.st === 403) throw new SemAcesso("Mercado Livre: a conta não liberou a alteração de anúncios. Conecte de novo.");
+        if (!x.ok) { junta(r, { sku: i.sku, st: "erro", msg: `Anúncio ${id}: ${txt(x.j?.cause?.[0]?.message) || txt(x.j?.message) || "erro " + x.st}`, refs: [id] }); continue; }
+      }
+      junta(r, { sku: i.sku, st: "ok", msg, refs: [id] });
+    }
+    return r[0];
+  });
+}
+
+async function spPost(tk: string, shop: string, caminho: string, corpo: unknown) {
+  const x = await api(await spUrl(caminho, {}, tk, shop), "POST", {}, corpo);
+  if (/permission|error_auth/i.test(txt(x.j?.error))) throw new SemAcesso("Shopee: a conta não liberou a alteração de produtos. Conecte de novo.");
+  const falhas: any[] = x.j?.response?.failure_list ?? [];
+  if ((!x.ok || x.j?.error) && !falhas.length) throw new Falha("Shopee: " + (txt(x.j?.message) || txt(x.j?.error) || "erro " + x.st));
+  return falhas;
+}
+async function spEstoque(loja: string, s: Segredos, itens: Envio[], fim: number, cursor: number) {
+  const tk = await tokenValido(loja, "sp", s), shop = txt(s.sp_loja), feitos: Feito[] = [], resto: string[] = [];
+  const grava = async (porItem: Map<string, [string, Envio][]>) => {
+    for (const [item, ms] of porItem) {
+      if (Date.now() > fim + 20000) { ms.forEach(([, i]) => resto.push(i.sku)); continue; }
+      const ref = (m: string) => [`${item}:${m}`];
+      try {
+        const f = await spPost(tk, shop, "/product/update_stock", { item_id: Number(item), stock_list: ms.map(([m, i]) => ({ model_id: Number(m), seller_stock: [{ stock: i.qtd }] })) });
+        const cp = ms.filter(([, i]) => i.preco > 0), fp = cp.length ? await spPost(tk, shop, "/product/update_price", { item_id: Number(item), price_list: cp.map(([m, i]) => ({ model_id: Number(m), original_price: i.preco })) }) : [];
+        for (const [m, i] of ms) {
+          const ruim = [...f, ...fp].find((x) => txt(x?.model_id || 0) === m);
+          junta(feitos, { sku: i.sku, st: ruim ? "erro" : "ok", msg: ruim ? "Shopee: " + txt(ruim.failed_reason) : undefined, refs: ref(m) });
+        }
+      } catch (e) {
+        if (e instanceof SemAcesso) throw e;
+        for (const [m, i] of ms) junta(feitos, { sku: i.sku, st: "erro", msg: e instanceof Error ? e.message : String(e), refs: ref(m) });
+      }
+    }
+  };
+  const poe = (mapa: Map<string, [string, Envio][]>, item: string, m: string, i: Envio) => { const l = mapa.get(item) ?? []; if (!l.some(([x]) => x === m)) l.push([m, i]); mapa.set(item, l); };
+  const direto = new Map<string, [string, Envio][]>();
+  for (const i of itens) for (const r of i.refs) { const [a, m] = r.split(":"); if (/^\d+$/.test(a) && /^\d+$/.test(m ?? "")) poe(direto, a, m, i); }
+  await grava(direto);
+  // A Shopee não procura pelo SKU da variação: é preciso passar pelos anúncios, uma página por vez.
+  const busca = itens.filter((i) => !i.refs.length);
+  const donos = new Map<string, Envio[]>();
+  for (const i of busca) for (const c of new Set(i.codigos.map(codigo))) donos.set(c, [...(donos.get(c) ?? []), i]);
+  let prox: number | null = busca.length ? cursor : null;
+  while (prox != null && Date.now() < fim) {
+    const l = await spGet(tk, shop, "/product/get_item_list", { offset: String(prox), page_size: "50", item_status: "NORMAL" });
+    const ids = (l.item ?? []).map((x: any) => txt(x.item_id)), achou = new Map<string, [string, Envio][]>();
+    if (ids.length) {
+      const b = (await spGet(tk, shop, "/product/get_item_base_info", { item_id_list: ids.join(",") })).item_list ?? [], comVar = b.filter((x: any) => x.has_model);
+      for (const x of b) if (!x.has_model) for (const i of donos.get(codigo(x.item_sku)) ?? []) poe(achou, txt(x.item_id), "0", i);
+      for (let k = 0; k < comVar.length; k += 5) {
+        const ms = await Promise.all(comVar.slice(k, k + 5).map((x: any) => spGet(tk, shop, "/product/get_model_list", { item_id: txt(x.item_id) })));
+        ms.forEach((r, n) => { for (const m of r.model ?? []) for (const i of donos.get(codigo(m.model_sku)) ?? []) poe(achou, txt(comVar[k + n].item_id), txt(m.model_id), i); });
+      }
+    }
+    await grava(achou);
+    prox = l.has_next_page && Number(l.next_offset) > prox ? Number(l.next_offset) : null;
+  }
+  for (const i of busca) if (!resto.includes(i.sku)) junta(feitos, { sku: i.sku, st: "nao", refs: [] });
+  return { feitos, resto, prox };
+}
+
+async function mgEstoque(loja: string, s: Segredos, itens: Envio[], fim: number) {
+  const tk = await tokenValido(loja, "mg", s), base = "https://api.magalu.com/seller/v1/portfolios", cab = { Authorization: "Bearer " + tk };
+  const chama = async (met: string, caminho: string, corpo?: unknown) => {
+    const x = await api(base + caminho, met, cab, corpo);
+    if (x.st === 401 || x.st === 403) throw new SemAcesso("Magalu: a conta não liberou a alteração de estoque e preço. Conecte de novo.");
+    if (x.st === 404) return null;
+    if (!x.ok) throw new Falha("Magalu: " + (txt(x.j?.message) || (typeof x.j?.detail === "string" ? x.j.detail : txt(x.j?.detail?.[0]?.msg)) || "erro " + x.st));
+    return x.j;
+  };
+  return await umPorUm(itens, fim, async (i) => {
+    const r: Feito[] = [{ sku: i.sku, st: "nao", refs: [] }];
+    for (const c of i.refs.length ? i.refs : i.codigos.filter((x) => x.length <= 32)) {
+      const cam = encodeURIComponent(c), at = await chama("GET", "/stocks/" + cam);
+      const l = (at?.results ?? []).filter((x: any) => txt(x?.type) !== "RESERVED");
+      if (!l.length) continue;
+      if (l.some((x: any) => txt(x?.branch?.id)) && new Set(l.map((x: any) => txt(x?.branch?.id))).size > 1) { junta(r, { sku: i.sku, st: "erro", msg: "Magalu: o estoque deste produto é dividido entre vários centros. Ajuste por lá.", refs: [c] }); continue; }
+      if (l.some((x: any) => Number(x?.quantity) !== i.qtd)) await chama("PATCH", "/stocks/" + cam, { quantity: i.qtd, type: "AVAILABLE" });
+      if (i.preco > 0) await chama("PATCH", "/prices/" + cam, { currency: "BRL", normalizer: 100, price: Math.round(i.preco * 100) });
+      junta(r, { sku: i.sku, st: "ok", refs: [c] });
+    }
+    return r[0];
+  });
+}
+
+async function nvEstoque(s: Segredos, itens: Envio[], fim: number) {
+  if (!s.access_token) throw new Falha("Falta autorizar a conta da Nuvemshop.");
+  const alvos: { prod: string; vari: string; i: Envio }[] = [];
+  const { feitos, resto } = await umPorUm(itens, fim, async (i) => {
+    let refs = i.refs;
+    if (!refs.length) for (const c of i.codigos) {
+      const p = await nvGet(s, "/products/sku/" + encodeURIComponent(c));
+      for (const v of p?.variants ?? []) if (temCodigo(i, v.sku)) refs = [...refs, `${p.id}:${v.id}`];
+    }
+    refs = [...new Set(refs)];
+    refs.forEach((r) => { const [prod, vari] = r.split(":"); alvos.push({ prod, vari, i }); });
+    return { sku: i.sku, st: refs.length ? "ok" : "nao", refs };
+  });
+  for (let k = 0; k < alvos.length; k += 50) {
+    const lote = alvos.slice(k, k + 50), porProd = new Map<string, any[]>();
+    for (const a of lote) porProd.set(a.prod, [...(porProd.get(a.prod) ?? []), { id: Number(a.vari), ...(a.i.preco > 0 ? { price: a.i.preco } : {}), inventory_levels: [{ stock: a.i.qtd }] }]);
+    const x = await api(`https://api.nuvemshop.com.br/2025-03/${encodeURIComponent(txt(s.nv_loja))}/products/stock-price`, "PATCH", { Authorization: "Bearer " + txt(s.access_token), Authentication: "bearer " + txt(s.access_token), "User-Agent": `Skannio (${APP_URL})` }, [...porProd].map(([id, variants]) => ({ id: Number(id), variants })));
+    if (x.st === 401 || x.st === 403) throw new SemAcesso("Nuvemshop: a conta não liberou a alteração de produtos. Conecte de novo.");
+    const vs = (Array.isArray(x.j) ? x.j : []).flatMap((p: any) => p?.variants ?? []);
+    for (const a of lote) {
+      const v = vs.find((y: any) => txt(y?.id) === a.vari);
+      if (!x.ok || v?.success === false) junta(feitos, { sku: a.i.sku, st: "erro", msg: "Nuvemshop: " + (txt(v?.message) || txt(x.j?.description) || txt(x.j?.message) || "não aceitou a alteração"), refs: [] });
+    }
+  }
+  return { feitos, resto };
+}
+
+async function wooEstoque(s: Segredos, itens: Envio[], fim: number) {
+  if (!s.consumer_key) throw new Falha("Faltam as chaves do WooCommerce.");
+  const feitos: Feito[] = [], resto: string[] = [];
+  for (let k = 0; k < itens.length; k += 20) {
+    const lote = itens.slice(k, k + 20);
+    if (Date.now() > fim) { resto.push(...lote.map((i) => i.sku)); continue; }
+    const cods = [...new Set(lote.flatMap((i) => i.codigos))].filter((c) => !c.includes(","));
+    const achados = cods.length ? await wooGet(s, `/products?per_page=100&sku=${encodeURIComponent(cods.join(","))}`) : [];
+    const grupos = new Map<string, any[]>(), dono = new Map<string, Envio>();
+    for (const i of lote) {
+      junta(feitos, { sku: i.sku, st: "nao", refs: [] });
+      for (const p of achados.filter((x) => temCodigo(i, x.sku) && txt(x.type) !== "variable" && !dono.has(txt(x.id)))) {
+        const cam = txt(p.type) === "variation" ? `/products/${p.parent_id}/variations/batch` : "/products/batch";
+        dono.set(txt(p.id), i);
+        grupos.set(cam, [...(grupos.get(cam) ?? []), { id: p.id, manage_stock: true, stock_quantity: i.qtd, ...(i.preco > 0 ? { regular_price: i.preco.toFixed(2) } : {}) }]);
+      }
+    }
+    for (const [cam, update] of grupos) {
+      let volta: any[] = [], ruim = "";
+      try { const j = await wooChama(s, cam, { update }); volta = j?.update ?? []; } catch (e) { if (e instanceof SemAcesso) throw e; ruim = e instanceof Error ? e.message : String(e); }
+      for (const x of update) {
+        const e = ruim || txt(volta.find((v) => txt(v?.id) === txt(x.id))?.error?.message);
+        junta(feitos, { sku: dono.get(txt(x.id))!.sku, st: e ? "erro" : "ok", msg: e ? (ruim ? e : "WooCommerce: " + e) : undefined, refs: [txt(x.id)] });
+      }
+    }
+  }
+  return { feitos, resto };
+}
+
+const COM_ESTOQUE: Conector[] = ["ml", "sp", "mg", "nv", "woo"];
+// A Shopee recebe a lista inteira de uma vez, porque cada busca passa por todos os anúncios.
+async function enviarEstoque(loja: string, c: Conector, lista: unknown, cursor: number) {
+  const itens = (Array.isArray(lista) ? lista : []).slice(0, c === "sp" ? 2000 : 60).map((x: any): Envio => ({
+    sku: txt(x?.sku), codigos: [...new Set([x?.sku, ...(Array.isArray(x?.codigos) ? x.codigos : [])].map(txt).filter(Boolean))].slice(0, 20) as string[],
+    qtd: Math.floor(Number(x?.qtd)), preco: Math.max(0, Math.round((Number(x?.preco) || 0) * 100) / 100), refs: (Array.isArray(x?.refs) ? x.refs : []).map(txt).filter(Boolean).slice(0, 50),
+  })).filter((i) => i.sku && Number.isFinite(i.qtd) && i.qtd >= 0 && i.qtd <= 99999);
+  if (!itens.length) throw new Falha("Nenhum produto para enviar.");
+  const s = await lerSegredos(loja, c), fim = Date.now() + 40000;
+  if (c === "ml") return await mlEstoque(loja, s, itens, fim);
+  if (c === "sp") return await spEstoque(loja, s, itens, fim, cursor);
+  if (c === "mg") return await mgEstoque(loja, s, itens, fim);
+  if (c === "nv") return await nvEstoque(s, itens, fim);
+  return await wooEstoque(s, itens, fim);
 }
 
 /* ---------------- Callback OAuth ---------------- */
@@ -541,7 +787,7 @@ Deno.serve(async (req) => {
     const soAdmin = () => { if (!admin) throw new Falha("Só o administrador da loja pode mudar conexões.", 403); };
 
     if (["salvar", "autorizar"].includes(acao)) soAdmin();
-    if (["salvar", "autorizar", "pedidos"].includes(acao)) await conferePlano(loja, c, acao !== "pedidos");
+    if (["salvar", "autorizar", "pedidos", "estoque"].includes(acao)) await conferePlano(loja, c, acao === "salvar" || acao === "autorizar");
 
     if (acao === "salvar") {
       if (!CHAVES[c].length) throw new Falha("Este canal não usa chaves: toque em Conectar.");
@@ -607,6 +853,12 @@ Deno.serve(async (req) => {
         await marcar(loja, c, { status: "erro", erro: msg }).catch(() => {});
         throw e;
       }
+    }
+    if (acao === "estoque") {
+      if (mb.papel === "galpao") throw new Falha("Seu acesso não permite enviar estoque ao canal.", 403);
+      if (!COM_ESTOQUE.includes(c)) throw new Falha("O envio de estoque não funciona com " + NOMES[c] + ".");
+      const r = await enviarEstoque(loja, c, corpo.itens, Math.max(0, Math.floor(Number(corpo.cursor) || 0)));
+      return json({ ok: true, prox: null, ...r });
     }
     throw new Falha("Ação desconhecida.");
   } catch (e) {

@@ -68,17 +68,22 @@ function regras(c,adm){
    +K.SITS.map(function(s){return sel('ent:'+s,SITN[s]||s,[['','Fica de fora'],['1','Entra para expedir']],(r.ent||[]).indexOf(s)>=0?'1':'');}).join('')
    +'</div>'+(adm?'':'<p class="hint">Só o administrador muda as regras.</p>')+'</section>';
 }
+/* O kit vale o que os componentes livres conseguem montar: um componente vendido sozinho também diminui o kit. */
 function linhasEstoque(c){
-  var res=K.reservas(),seg=rg(c.id).res||0;
-  return K.S.products.map(function(p){return {p:p,q:Math.max(0,Math.floor((p.saldo||0)-(res[p.sku]||0)-seg))};});
+  var res=K.reservas(K.cxEsperando()),seg=rg(c.id).res||0;
+  function livre(p){return (p.saldo||0)-(res[p.sku]||0);}
+  return K.S.products.map(function(p){
+    var q=p.kit&&p.kit.length?Math.min.apply(null,p.kit.map(function(i){var x=K.prodBySku(i.sku);return x?Math.floor(livre(x)/i.qtd):0;})):livre(p);
+    return {p:p,q:Math.max(0,Math.floor(q-seg)),preco:c.canal&&p.pc&&p.pc[c.canal]||0};
+  });
 }
 function estoque(c,adm){
   var l=linhasEstoque(c),z=l.filter(function(x){return !x.q;}).length;
   if(!l.length)return '';
-  return '<section class="card"><h2 class="ct">Estoque e preço para o canal</h2><p>Gera uma planilha com o que você pode vender agora: saldo menos o que os pedidos já reservaram'+(c.canal?', com o seu preço para '+esc(c.canal):'')+'. Use os valores para atualizar o painel do canal.</p>'
+  return '<section class="card"><h2 class="ct">Estoque e preço para o canal</h2><p>O que você pode vender agora: saldo menos o que os pedidos já reservaram'+(c.canal?', com o seu preço para '+esc(c.canal):'')+'. '+(K.cxEnvCard(c.id)?'Envie direto ou baixe a planilha.':'Use os valores para atualizar o painel do canal.')+'</p>'
    +'<label class="igr"><span>Segurar por produto</span><input type="number" inputmode="numeric" min="0" max="9999" step="1" data-igr="res" data-id="'+c.id+'" value="'+(rg(c.id).res||0)+'"'+(adm?'':' disabled')+'></label>'
    +'<p class="hint">Essas unidades não são oferecidas, para não vender o que acabou de sair em outro canal. '+l.length+(l.length===1?' produto':' produtos')+(z?', '+z+(z===1?' vai com zero':' vão com zero'):'')+'.</p>'
-   +'<div class="acts"><button class="btn" data-act="ig-est" data-id="'+c.id+'">Baixar planilha</button></div></section>';
+   +'<div class="acts"><button class="btn" data-act="ig-est" data-id="'+c.id+'">Baixar planilha</button></div>'+K.cxEnvCard(c.id)+'</section>';
 }
 function mudaRegra(t){
   var id=t.getAttribute('data-id'),k=t.getAttribute('data-igr'),r=Object.assign({},rg(id));
@@ -145,5 +150,5 @@ document.addEventListener('click',function(e){
   else if(a==='ig-est'){var c=POR[b.getAttribute('data-id')];K.csvDown('estoque-'+norm(c.nome)+'-'+K.todayISO(),['sku','produto','ean','estoque','preco'],linhasEstoque(c).map(function(x){return [x.p.sku,x.p.nome,x.p.ean||'',x.q,K.n2(K.precoDe(x.p,c.canal)||0)];}));}
   else if(a==='ig-f'){ui.igf=b.getAttribute('data-v');K.render();}
 });
-return {view:view,vinculos:vinculos,semVinculo:semVinculo,LISTA:LISTA};
+return {view:view,vinculos:vinculos,semVinculo:semVinculo,linhasEstoque:function(id){return linhasEstoque(POR[id]);},LISTA:LISTA};
 };

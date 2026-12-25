@@ -11,6 +11,12 @@ function igual(a: unknown, b: unknown, n = "") { if (JSON.stringify(a) !== JSON.
 function bate(a: unknown, r: RegExp) { if (!r.test(String(a))) throw new Error(`${r} não bate com ${a}`); }
 const woo = Array.from({ length: 101 }, (_, i) => ({ number: String(i + 1), line_items: [{ name: "Vaso", sku: "V1", quantity: 2 }], shipping_lines: [{ method_title: "PAC" }] }));
 
+// O que cada canal recebeu nas alterações de estoque e preço.
+let gravou: R[] = [], mlTags: string[] = [], wooLe = false;
+const variacao = (id: number, sku: string, q: number) => ({ id, available_quantity: q, price: 50, attributes: [{ id: "SELLER_SKU", value_name: sku }] });
+const ANUNCIOS: R = { MLB1: { status: "active", available_quantity: 9, price: 50, variations: [] }, MLB2: { status: "active", shipping: { logistic_type: "fulfillment" }, variations: [] }, MLB3: { status: "active", variations: [variacao(31, "v1", 9), variacao(32, "OUTRO", 4)] }, MLB4: { status: "active", variations: [variacao(41, "", 1), variacao(42, "", 1)] }, MLB5: { status: "active", available_quantity: 5, price: 50, variations: [] }, MLB6: { status: "closed" } };
+const BUSCA: R = { V1: ["MLB1", "MLB3", "MLB6"], F1: ["MLB2"], S1: ["MLB4"], IGUAL: ["MLB5"] };
+
 globalThis.fetch = (async (e: any, o?: RequestInit) => {
   const url = typeof e === "string" ? e : e.url ?? String(e), u = new URL(url); chamadas.push([url, o]);
   const b = o?.body ? (() => { try { return JSON.parse(String(o.body)); } catch { return {}; } })() : {}, p = u.pathname;
@@ -24,12 +30,25 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
     if (p.endsWith("/membros")) return J([{ papel }]);
     if (p.endsWith("/conexoes")) { if (o?.method === "POST") { const x = Array.isArray(b) ? b[0] : b; conex[x.conector] = { ...conex[x.conector], ...x }; return J(null, 201); } return J(Object.values(conex).filter((x) => [...u.searchParams].every(([k, v]) => v.startsWith("eq.") ? k === "loja_id" || String(x[k]) === v.slice(3) : !v.startsWith("neq.") || String(x[k]) !== v.slice(4)))); }
   }
+  if (u.host === "api.mercadolibre.com") {
+    const q = u.searchParams, m = p.match(/^\/items\/(\w+)$/);
+    if (p === "/users/7") return J({ tags: mlTags });
+    if (p === "/users/7/items/search") return J({ results: (q.get("seller_sku") && BUSCA[q.get("seller_sku")!]) || [] });
+    if (m && o?.method === "PUT") { gravou.push({ id: m[1], ...b }); return m[1] === "MLB9" ? J({ message: "bloqueado" }, 400) : J({}); }
+    if (m) { igual(q.get("include_attributes"), "all"); return J(ANUNCIOS[m[1]] ?? { status: "active", available_quantity: 0, variations: [] }); }
+    if (p === "/orders/search") return J({ results: [["1", "pending"], ["2", "shipped"], ["3", "ready_to_ship"]].map(([id]) => ({ id, shipping: { id: "9" + id }, order_items: [{ quantity: 2, item: { title: "Vaso", seller_sku: "V1" } }] })) });
+    const e = p.match(/^\/shipments\/9(\d)$/); if (e) return J({ status: ["", "pending", "shipped", "ready_to_ship"][+e[1]], logistic: { type: "drop_off" } });
+  }
   if (u.host === "openplatform.shopee.com.br") {
     const q = u.searchParams, k = await crypto.subtle.importKey("raw", new TextEncoder().encode("chave"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const m = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("123" + p + q.get("timestamp") + (q.get("access_token") ?? "") + (q.get("shop_id") ?? "")));
     if (q.get("sign") !== [...new Uint8Array(m)].map((x) => x.toString(16).padStart(2, "0")).join("")) return J({ error: "error_sign", message: "Wrong sign." }, 403);
     if (p.endsWith("/auth/token/get")) return J({ access_token: "t1", refresh_token: "r1", expire_in: spExp });
     if (p.endsWith("/access_token/get")) { igual([b.refresh_token, b.shop_id, b.partner_id], ["r1", 77, 123], "renovação"); return J({ access_token: "t2", refresh_token: "r2", expire_in: 14400 }); }
+    if (p.endsWith("get_item_list")) return J({ error: "", response: q.get("offset") === "0" ? { item: [{ item_id: 10 }, { item_id: 11 }], has_next_page: true, next_offset: 50 } : { item: [{ item_id: 12 }], has_next_page: false } });
+    if (p.endsWith("get_item_base_info")) return J({ error: "", response: { item_list: q.get("item_id_list")!.split(",").map((i) => ({ item_id: +i, item_sku: i === "11" ? "" : "v1", has_model: i === "11" })) } });
+    if (p.endsWith("get_model_list")) return J({ error: "", response: { model: [{ model_id: 111, model_sku: "A1" }, { model_id: 112, model_sku: "A2" }] } });
+    if (p.endsWith("update_stock") || p.endsWith("update_price")) { gravou.push({ em: p.split("_").pop(), ...b }); const ruim = p.endsWith("update_stock") && b.item_id === 11 ? [{ model_id: 112, failed_reason: "em promoção" }] : []; return J({ error: "", response: { failure_list: ruim } }); }
     if (p.endsWith("get_shop_info")) return J({ shop_name: "Casa SP" });
     if (p.endsWith("get_order_list")) {
       if (Number(q.get("time_to")) - Number(q.get("time_from")) > 15 * 86400) return J({ error: "error_param" });
@@ -46,6 +65,9 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
   }
   if (u.host === "api.magalu.com") {
     const q = u.searchParams, seller = { id: "1", name: "Casa MG" }, off = Number(q.get("_offset")); if (mgSt !== 200) return J({}, mgSt);
+    const pf = p.match(/portfolios\/(\w+)\/(.+)$/);
+    if (pf && o?.method === "PATCH") { gravou.push({ em: pf[1], sku: pf[2], ...b }); return J({ trace_id: "x" }, 202); }
+    if (pf) return pf[2] === "V1" ? J({ results: [{ quantity: 9, type: "AVAILABLE" }, { quantity: 1, type: "RESERVED" }] }) : J({}, 404);
     if (q.get("_limit") === "1") return J({ results: [{ seller }] });
     igual(new Headers(o?.headers).get("authorization"), "Bearer g2"); const pac = (code: string, id = "magalu-entregas") => ({ code, seller, shipping: { provider: { id, name: "Magalu Entregas" } }, items: [{ quantity: 2, info: { sku: "V1", name: "Vaso" } }, { quantity: 1, info: { sku: "M1", name: "Manta" } }] });
     if (q.get("status") === "approved") return J({ meta: { links: {} }, results: [pac("G9")] });
@@ -55,12 +77,17 @@ globalThis.fetch = (async (e: any, o?: RequestInit) => {
   if (u.host === "api.nuvemshop.com.br") {
     const h = new Headers(o?.headers); if (!h.get("user-agent") || h.get("authorization") !== "Bearer n1") return J({}, 400);
     if (p.endsWith("/store")) return J({ name: { pt: "Loja NV" } });
+    if (p.endsWith("/stock-price")) { igual(o?.method, "PATCH"); gravou.push(b); return J(b.map((x: R) => ({ id: x.id, variants: x.variants.map((v: R) => ({ id: v.id, success: v.id !== 22, message: "sem depósito" })) }))); }
+    if (p.includes("/products/sku/")) return p.endsWith("/V1") ? J({ id: 1, variants: [{ id: 21, sku: "V1" }, { id: 22, sku: "V2" }] }) : p.endsWith("/V2") ? J({ id: 1, variants: [{ id: 21, sku: "V1" }, { id: 22, sku: "V2" }] }) : J({}, 404);
     if (u.searchParams.get("page") === "2") return J({ code: 404 }, 404);
     return J(Array.from({ length: 50 }, (_, i) => ({ number: 100 + i, shipping_status: i ? "unpacked" : "shipped", shipping_tracking_number: i === 1 ? "AA1BR" : null, shipping_option: "SEDEX", products: [{ name: "Manta", sku: "M1", quantity: "1" }] })));
   }
   if (u.host === "loja.com.br") {
     if (wooSt !== 200) return new Response("", { status: wooSt, headers: { location: "http://10.0.0.1/" } });
-    igual(new Headers(o?.headers).get("authorization"), "Basic " + btoa("ck:cs")); const n = Number(u.searchParams.get("per_page")), pg = Number(u.searchParams.get("page") ?? 1); return J(woo.slice((pg - 1) * n, pg * n));
+    igual(new Headers(o?.headers).get("authorization"), "Basic " + btoa("ck:cs")); 
+    if (o?.method === "POST") { if (wooLe) return J({ code: "woocommerce_rest_cannot_batch" }, 401); gravou.push({ em: p.split("/v3")[1], ...b }); return J({ update: b.update.map((x: R) => x.id === 63 ? { id: 63, error: { message: "inválido" } } : { id: x.id }) }); }
+    if (p.endsWith("/products")) { igual(u.searchParams.get("sku"), "V1,AN 9,A1,X"); return J([{ id: 60, sku: "v1", type: "simple" }, { id: 61, sku: "AN 9", type: "variation", parent_id: 5 }, { id: 63, sku: "A1", type: "simple" }]); }
+    const n = Number(u.searchParams.get("per_page")), pg = Number(u.searchParams.get("page") ?? 1); return J(woo.slice((pg - 1) * n, pg * n));
   }
   throw new Error("chamada inesperada: " + url);
 }) as typeof fetch;
@@ -80,7 +107,7 @@ const casos: [string, () => Promise<void>][] = [
   }],
   ["Shopee sem a loja na volta não conecta", async () => { igual((await conecta("sp")).q.get("cx"), "erro"); }],
   ["Magalu autoriza, renova o acesso e traz só o que tem nota", async () => {
-    const c = await conecta("mg"), q = new URL(c.url).searchParams; igual([q.get("choose_tenants"), q.get("scope")], ["true", "open:order-order-seller:read open:order-delivery-seller:read"]); igual([c.q.get("cx"), conex.mg.conta], ["ok", "Casa MG"]);
+    const c = await conecta("mg"), q = new URL(c.url).searchParams; igual([q.get("choose_tenants"), q.get("scope")], ["true", "open:order-order-seller:read open:order-delivery-seller:read open:portfolio-stocks-seller:read open:portfolio-stocks-seller:write open:portfolio-prices-seller:write"]); igual([c.q.get("cx"), conex.mg.conta], ["ok", "Casa MG"]);
     const { j } = await chama({ acao: "pedidos", conector: "mg", conhecidos: ["G2"] });
     igual(j.linhas.map((l: R) => [l.pedido, l.codigo, l.sku, l.qtd, l.canal]), [["G1", "G1", "V1", 2, "Magalu"], ["G1", "G1", "M1", 1, "Magalu"], ["G4", "G4", "V1", 2, "Magalu"], ["G4", "G4", "M1", 1, "Magalu"]]); igual([j.pulados, j.full, j.fora, j.restantes, segredos.L1mg.refresh_token], [1, 1, 1, 0, "g-r2"]);
     mgSt = 403; const f = await conecta("mg"); igual(f.q.get("cx"), "erro"); bate(f.q.get("cxm"), /conta de empresa/); mgSt = 200; await chama({ acao: "desconectar", conector: "mg" });
@@ -93,6 +120,35 @@ const casos: [string, () => Promise<void>][] = [
     igual((await chama({ acao: "salvar", conector: "woo", segredos: { url: "loja.com.br/", consumer_key: "ck", consumer_secret: "cs" } })).j.completo, true); igual([conex.woo.status, conex.woo.conta], ["conectado", "loja.com.br"]);
     const { j } = await chama({ acao: "pedidos", conector: "woo", conhecidos: ["1"], limite: 150 }); igual([j.linhas.length, j.pulados, j.linhas[0].coleta], [100, 1, "PAC"]);
     wooSt = 302; bate((await chama({ acao: "pedidos", conector: "woo" })).j.erro, /redireciona/); wooSt = 401; bate((await chama({ acao: "pedidos", conector: "woo" })).j.erro, /recusou as chaves/); wooSt = 200;
+  }],
+  ["Mercado Livre recebe o estoque sem mexer no Full nem apagar variações", async () => {
+    segredos.L1ml = { access_token: "m1", ml_user: 7, expira: Date.now() + 1e7 }; const env = (itens: R[], extra = {}) => chama({ acao: "estoque", conector: "ml", itens, ...extra }), st = (j: R) => j.feitos.map((x: R) => [x.sku, x.st, x.refs]);
+    gravou = []; let { j } = await env([{ sku: "V1", qtd: 3, preco: 60 }, { sku: "F1", qtd: 3 }, { sku: "S1", qtd: 3 }, { sku: "IGUAL", qtd: 5 }, { sku: "NADA", qtd: 1 }, { sku: "RUIM", qtd: -1 }]);
+    igual(st(j), [["V1", "ok", ["MLB1", "MLB3"]], ["F1", "full", ["MLB2"]], ["S1", "erro", ["MLB4"]], ["IGUAL", "ok", ["MLB5"]], ["NADA", "nao", []]]); bate(j.feitos[0].msg, /vale para todas as variações/); bate(j.feitos[2].msg, /sem SKU/);
+    igual(gravou, [{ id: "MLB1", available_quantity: 3, price: 60 }, { id: "MLB3", variations: [{ id: 31, available_quantity: 3 }, { id: 32 }] }]);
+    const n = chamadas.length; ({ j } = await env([{ sku: "Z", qtd: 2, refs: ["MLB9"] }])); igual(st(j), [["Z", "erro", ["MLB9"]]]); bate(j.feitos[0].msg, /bloqueado/); if (chamadas.slice(n).some(([c]) => /search/.test(c))) throw new Error("procurou de novo");
+    mlTags = ["warehouse_management"]; bate((await env([{ sku: "V1", qtd: 1 }])).j.erro, /vários depósitos/); mlTags = [];
+    ({ j } = await chama({ acao: "pedidos", conector: "ml", conhecidos: [] })); igual([j.linhas.map((l: R) => l.pedido), j.espera], [["3"], [{ pedido: "1", sku: "V1", nome: "Vaso", qtd: 2 }]]);
+  }],
+  ["Shopee procura o SKU em todas as páginas e junta as variações do anúncio", async () => {
+    gravou = []; let { j } = await chama({ acao: "estoque", conector: "sp", itens: [{ sku: "V1", qtd: 4, preco: 10 }, { sku: "A1", qtd: 2 }, { sku: "B", codigos: ["A2"], qtd: 1 }, { sku: "NADA", qtd: 1 }] });
+    igual(j.feitos.map((x: R) => [x.sku, x.st, x.refs]), [["V1", "ok", ["10:0", "12:0"]], ["A1", "ok", ["11:111"]], ["B", "erro", ["11:112"]], ["NADA", "nao", []]]); igual(j.prox, null); bate(j.feitos[2].msg, /promoção/);
+    igual(gravou[0], { em: "stock", item_id: 10, stock_list: [{ model_id: 0, seller_stock: [{ stock: 4 }] }] }); igual(gravou[1], { em: "price", item_id: 10, price_list: [{ model_id: 0, original_price: 10 }] }); igual(gravou[2].stock_list.length, 2);
+    const n = chamadas.length; ({ j } = await chama({ acao: "estoque", conector: "sp", itens: [{ sku: "V1", qtd: 4, refs: ["12:0"] }] })); igual(j.feitos[0].st, "ok"); if (chamadas.slice(n).some(([c]) => /get_item/.test(c))) throw new Error("procurou de novo");
+    ({ j } = await chama({ acao: "pedidos", conector: "sp", conhecidos: [] })); igual(j.espera.map((x: R) => [x.pedido, x.sku, x.qtd]), [["S9", "V-AZ", 2], ["S4", "V-AZ", 2]]);
+  }],
+  ["Magalu, Nuvemshop e WooCommerce recebem estoque e preço", async () => {
+    await conecta("mg"); gravou = []; let { j } = await chama({ acao: "estoque", conector: "mg", itens: [{ sku: "V1", qtd: 3, preco: 19.9 }, { sku: "N", qtd: 1 }] }); igual(j.feitos.map((x: R) => x.st), ["ok", "nao"]);
+    igual(gravou, [{ em: "stocks", sku: "V1", quantity: 3, type: "AVAILABLE" }, { em: "prices", sku: "V1", currency: "BRL", normalizer: 100, price: 1990 }]); await chama({ acao: "desconectar", conector: "mg" });
+    gravou = []; ({ j } = await chama({ acao: "estoque", conector: "nv", itens: [{ sku: "V1", qtd: 3, preco: 9 }, { sku: "V2", qtd: 1 }, { sku: "N", qtd: 1 }] })); igual(j.feitos.map((x: R) => [x.st, x.refs]), [["ok", ["1:21"]], ["erro", ["1:22"]], ["nao", []]]); bate(j.feitos[1].msg, /sem depósito/);
+    igual(gravou, [[{ id: 1, variants: [{ id: 21, price: 9, inventory_levels: [{ stock: 3 }] }, { id: 22, inventory_levels: [{ stock: 1 }] }] }]]);
+    const it = [{ sku: "V1", codigos: ["AN 9"], qtd: 3, preco: 9 }, { sku: "A1", qtd: 0 }, { sku: "X", qtd: 1 }]; gravou = []; ({ j } = await chama({ acao: "estoque", conector: "woo", itens: it })); igual(j.feitos.map((x: R) => x.st), ["ok", "erro", "nao"]);
+    igual(gravou.map((g) => [g.em, g.update.length]), [["/products/batch", 2], ["/products/5/variations/batch", 1]]); igual(gravou[1].update[0], { id: 61, manage_stock: true, stock_quantity: 3, regular_price: "9.00" });
+    wooLe = true; bate((await chama({ acao: "estoque", conector: "woo", itens: it })).j.erro, /leitura e escrita/); wooLe = false;
+  }],
+  ["envio de estoque respeita o acesso e o plano", async () => {
+    const e = async (conector: string) => (await chama({ acao: "estoque", conector, itens: [{ sku: "V1", qtd: 1 }] })).j.erro;
+    papel = "galpao"; bate(await e("woo"), /não permite/); papel = "admin"; bate(await e("tiny"), /não funciona com Tiny/); plano = { estado: "parada" }; bate(await e("woo"), /parada/); plano = null; bate((await chama({ acao: "estoque", conector: "woo", itens: [] })).j.erro, /Nenhum produto/);
   }],
   ["WooCommerce recusa endereço interno", async () => {
     for (const url of ["http://loja.com.br", "https://127.0.0.1", "https://[::1]", "https://localhost", "https://2130706433", "https://loja.com.br:8080", "https://a:b@loja.com.br", "https://db.internal", "https://interna.com.br"]) {
