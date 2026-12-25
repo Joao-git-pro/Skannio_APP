@@ -557,7 +557,7 @@ function painelPedido(id){
   var h=S.history.filter(function(x){return x.orders.indexOf(o)>=0;})[0];if(h)ev(h.closedAt,'Saiu no romaneio de '+fmtDate(h.date),h.operador);
   var dv=S.returns.filter(function(r){return r.pedido===o.id;});dv.forEach(function(r){ev(r.ts,'Devolução: '+r.motivo,r.op);});
   L.sort(function(a,b){return a.ts-b.ts;});
-  abrePainel('Pedido '+esc(o.id),'<p>'+(o.canc?'<span class="st zero">Cancelado</span>':'<span class="st s'+o.etapa+'">'+stLabel(o.etapa)+'</span>')+' '+esc(o.canal)+', gaiola '+esc(o.coleta)+'</p><p class="mono cod">'+esc(o.codigo)+'</p>'+(o.rastreio?'<p>Rastreio <span class="mono">'+esc(o.rastreio)+'</span></p>':'')+(o.vendas?'<p class="hint">Junta as vendas '+esc(o.vendas)+'.</p>':'')
+  abrePainel('Pedido '+esc(o.id),'<p>'+(o.canc?'<span class="st zero">Cancelado</span>':'<span class="st s'+o.etapa+'">'+stLabel(o.etapa)+'</span>')+' '+esc(o.canal)+', gaiola '+esc(o.coleta)+'</p><p class="mono cod">'+esc(o.codigo)+'</p>'+(o.rastreio?'<p>Rastreio <span class="mono">'+esc(o.rastreio)+'</span> '+cxRasSelo(o)+'</p>':'')+(o.vendas?'<p class="hint">Junta as vendas '+esc(o.vendas)+'.</p>':'')
    +'<h3>Produtos</h3><ul class="pitens">'+itens(o).map(function(i){return '<li><b>'+i.qtd+'×</b><span>'+esc(i.nome)+(i.sku?'<br><span class="hint mono">'+esc(i.sku)+'</span>':'')+'</span></li>';}).join('')+'</ul>'
    +'<h3>Linha do tempo</h3>'+(L.length?'<ol class="linha">'+L.map(function(e){return '<li><span class="hint">'+fmtDT(e.ts)+'</span><span>'+esc(e.t)+(e.q?'<br><span class="hint">'+esc(e.q)+'</span>':'')+'</span></li>';}).join('')+'</ol>':'<p class="hint">Nenhum registro ainda.</p>')
    +dv.filter(function(r){return r.fotos&&r.fotos.length;}).map(function(r){return '<button class="btn sm" data-act="foto-ver" data-id="'+esc(r.id)+'">Fotos da devolução ('+r.fotos.length+')</button>';}).join('')
@@ -750,7 +750,7 @@ var LIMPA=(function(){
   function cortes(a){var c={};Object.keys(a||{}).sort().forEach(function(k){if(/^\d{2}:\d{2}$/.test(a[k]))c[t(k)]=a[k];});return c;}
   function msgs(m){return (Array.isArray(m)?m:[]).map(t);}
   function ped(o){var r={id:t(o.id),canal:t(o.canal),produto:t(o.produto),codigo:t(o.codigo),coleta:t(o.coleta),etapa:Math.min(2,Math.max(0,Math.round(n(o.etapa))))};
-    ['t1','t2','ti','etq','etqn','ec','canc','bx','bn','sep','sepTs','qtd'].forEach(function(k){if(o[k])r[k]=n(o[k]);});['op1','op2','cancBy','sepBy','rastreio','sku','vendas'].forEach(function(k){if(o[k])r[k]=t(o[k]);});
+    ['t1','t2','ti','etq','etqn','ec','canc','bx','bn','sep','sepTs','qtd'].forEach(function(k){if(o[k])r[k]=n(o[k]);});['op1','op2','cancBy','sepBy','rastreio','sku','vendas','org'].forEach(function(k){if(o[k])r[k]=t(o[k]);});
     if(Array.isArray(o.itens))r.itens=l(o.itens,function(i){var x={sku:t(i.sku),nome:t(i.nome),qtd:Math.max(1,Math.round(n(i.qtd)))};if(i.vt!=null)x.vt=n(i.vt);return x;});
     if(o.baixa)r.baixa=true;if(o.seps&&typeof o.seps==='object'){r.seps={};Object.keys(o.seps).sort().forEach(function(k){if(o.seps[k])r.seps[t(k)]=n(o.seps[k]);});}
     if(o.saida&&typeof o.saida==='object')r.saida={por:t(o.saida.por),em:n(o.saida.em),destino:t(o.saida.destino)};
@@ -818,7 +818,7 @@ function bkRestaura(){
 var NV_URL='https://muxmijnmvuixvdtrvnia.supabase.co',NV_KEY='sb_publishable_PT6P1GGBpoZTS9C8agGOWg_8aOMDFPz',NVK='skannio.nuvem.v1',NV_ESTADO='skannio.nuvem.estado.v1',DOM='equipe.skannio.invalid';
 var sb=null,NV=null,SH={},shOk=false,nvT=null,nvOn=false,nvDeNovo=false,nvLider=false,nvErro='',nvFalhas=0,nvCanal=null,nvVivo=false,nvSolta=null,equipe=null;
 /* Mude ao criar um tipo: a versão antiga pulou esses registros, então o aparelho busca tudo de novo uma vez. */
-var NV_TIPOS=5;
+var NV_TIPOS=6;
 var TIPOS={produto:['products','sku'],pedido:['orders','id'],devolucao:['returns','id'],venda:['sales','id'],mov:['movs','id'],dia:['history','id'],fornecedor:['fornecedores','id'],compra:['compras','id'],conta:['contas','id'],log:['audit','id'],
   cliente:['clientes','id'],orcamento:['orcs','id'],venda_ped:['pvendas','id'],caixa:['caixas','id'],lanc:['lancs','id'],transf:['transf','id']};
 /* Link de e-mail vencido ou já usado volta com o erro no endereço; lê antes de a biblioteca limpar. */
@@ -2986,7 +2986,7 @@ function confProx(){
 /* Rastreio */
 function rastCell(o){
   if(ui.rastEd===o.id)return '<input class="inp" style="min-width:150px" data-rast="'+esc(o.id)+'" value="'+esc(o.rastreio||'')+'" maxlength="40" placeholder="Código de rastreio" aria-label="Rastreio do pedido '+esc(o.id)+'">';
-  return (o.rastreio?'<span class="mono">'+esc(o.rastreio)+'</span> <button class="btn sm" data-act="rast-copy" data-id="'+esc(o.id)+'">Copiar</button> ':'')+'<button class="btn sm" data-act="rast-ed" data-id="'+esc(o.id)+'">'+(o.rastreio?'Editar':'Adicionar')+'</button>';
+  return (o.rastreio?'<span class="mono">'+esc(o.rastreio)+'</span> <button class="btn sm" data-act="rast-copy" data-id="'+esc(o.id)+'">Copiar</button> ':'')+'<button class="btn sm" data-act="rast-ed" data-id="'+esc(o.id)+'">'+(o.rastreio?'Editar':'Adicionar')+'</button>'+cxRasSelo(o);
 }
 function copiar(t,msg){
   function ok(){toast(msg||'Copiado.');}
@@ -3191,7 +3191,7 @@ function impAplicar(){
   if(d.extra)d.extra.forEach(function(x){r.prob.push(x);});
   if(d.resta)r.warn.unshift([0,'faltam '+d.resta+' pedidos: busque de novo para trazer o restante']);
   var cc=impCancelar(c,d.src);r.canc=cc.ids;r.warn=cc.av.concat(r.warn);
-  r.src=d.src;r.map=d.api?null:d;ui.impMap=null;ui.impPrev=r;render();
+  cxOrigem(d,r.ok);r.src=d.src;r.map=d.api?null:d;ui.impMap=null;ui.impPrev=r;render();
 }
 function zipLer(buf){
   var dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength),e=-1,i;
@@ -3427,11 +3427,13 @@ document.addEventListener('click',function(e){
   if(a==='cx-env'){ui.confirm='cxe:'+cid;render();return;}
   if(a==='cx-env-x'){ui.confirm=null;render();return;}
   if(a==='cx-env-do'){ui.confirm=null;cxEnviar(cid,false);return;}
+  if(a==='cx-ras'){ui.confirm='cxr:'+cid;render();return;}
+  if(a==='cx-ras-do'){ui.confirm=null;cxRastreio(cid,false);return;}
   if(a==='cx-ed'){ui.cxEd=cid;render();return;}
   if(a==='cx-ed-x'){ui.cxEd='-'+cid;render();return;}
   if(a==='cx-cb'){copiar(CX_CB,'Link de retorno copiado.');return;}
   if(a==='cx-desc'){ui.confirm='cx:'+cid;render();return;}
-  if(a==='cx-desc-do'){ui.confirm=null;cxChamar({acao:'desconectar',conector:cid}).then(function(){toast('Conexão removida. As chaves foram apagadas da nuvem.');['cxAuto','cxEst','cxPre','cxEnv','cxEsp'].forEach(function(k){if(S[k])delete S[k][cid];});save();cx.carregado=false;cxCarregar();},function(e){toast(e.message);});render();return;}
+  if(a==='cx-desc-do'){ui.confirm=null;cxChamar({acao:'desconectar',conector:cid}).then(function(){toast('Conexão removida. As chaves foram apagadas da nuvem.');['cxAuto','cxEst','cxPre','cxEnv','cxEsp','cxRas','cxRasAuto'].forEach(function(k){if(S[k])delete S[k][cid];});save();cx.carregado=false;cxCarregar();},function(e){toast(e.message);});render();return;}
   if(a==='go-etq'){ui.view='etq';ui.sub.etq='of';render();return;}
   if(a==='map-reset'){if(S.maps)delete S.maps[b.getAttribute('data-id')];save();render();toast('Colunas esquecidas. Na próxima importação o app reconhece de novo.');return;}
   if(a==='go-import'){ui.view='pedidos';ui.sub.pedidos='imp';var gi=b.getAttribute('data-id');if(gi&&IMP_ORIG[gi])ui.impSrc=gi;ui.impMap=null;ui.impPrev=null;render();return;}
@@ -3651,8 +3653,8 @@ var CX={
   ml:{est:true,nome:'Mercado Livre',oauth:true,campos:[['client_id','App ID (Client ID)'],['client_secret','Chave secreta (Client Secret)']],ajuda:'Crie um aplicativo em developers.mercadolivre.com.br com o link de retorno abaixo e permissão de leitura e escrita. Copie o App ID e a chave secreta para cá.'},
   sp:{est:true,nome:'Shopee',oauth:true,campos:[]},
   mg:{est:true,nome:'Magalu',oauth:true,campos:[]},
-  nv:{est:true,nome:'Nuvemshop',oauth:true,campos:[]},
-  woo:{est:true,nome:'WooCommerce',oauth:false,campos:[['url','Endereço da loja'],['consumer_key','Chave do consumidor (ck_)'],['consumer_secret','Segredo do consumidor (cs_)']],ajuda:'No WordPress da loja, abra WooCommerce › Configurações › Avançado › API REST e crie uma chave com permissão de leitura e escrita. A escrita só é usada se você enviar o estoque. Copie os dois códigos para cá.'}
+  nv:{est:true,ras:'enviado',nome:'Nuvemshop',oauth:true,campos:[]},
+  woo:{est:true,ras:'concluído',nome:'WooCommerce',oauth:false,campos:[['url','Endereço da loja'],['consumer_key','Chave do consumidor (ck_)'],['consumer_secret','Segredo do consumidor (cs_)']],ajuda:'No WordPress da loja, abra WooCommerce › Configurações › Avançado › API REST e crie uma chave com permissão de leitura e escrita. A escrita só é usada se você enviar o estoque ou o rastreio. Copie os dois códigos para cá.'}
 };
 var CX_CB=NV_URL+'/functions/v1/conectores/callback';
 var cx={st:{},carregado:false,busy:'',carregando:false};
@@ -3693,7 +3695,7 @@ function cxCancela(id,r){
 }
 function cxDados(id,r){
   var head=['pedido','codigo','produto','sku','qtd','canal','coleta','rastreio','status'];
-  return {src:id,api:true,head:head,rows:(r.linhas||[]).map(function(l){return head.map(function(h){return l[h]==null?'':String(l[h]);});}),m:{pedido:0,codigo:1,produto:2,sku:3,qtd:4,canal:5,coleta:6,rastreio:7,status:8},
+  return {src:id,api:true,head:head,rows:(r.linhas||[]).map(function(l){return head.map(function(h){return l[h]==null?'':String(l[h]);});}),m:{pedido:0,codigo:1,produto:2,sku:3,qtd:4,canal:5,coleta:6,rastreio:7,status:8},refs:r.refs||{},
     extra:[].concat(r.full?[[0,r.full+(r.full===1?' envio é':' envios são')+' do Full: quem envia é o Mercado Livre']]:[],r.fora?[[0,r.fora+(r.fora===1?' venda já saiu ou não está pronta':' vendas já saíram ou não estão prontas')+' para envio']]:[],r.pulados?[[0,r.pulados+(r.pulados===1?' pedido já estava':' pedidos já estavam')+' no Skannio']]:[]),
     resta:r.restantes||0};
 }
@@ -3706,7 +3708,7 @@ function cxBuscar(id,auto){
     if(!d.rows.length){if(auto)segue(r);if(!auto&&!nc)toast('Nenhum pedido novo no '+CX[id].nome+'.'+(r.pulados?' '+r.pulados+' já estavam aqui.':''));cxCarregar();if(!auto)render();return;}
     if(auto){
       var c=impConverter(d),pv=previewCSV(c.txt);if(pv.err||!pv.ok.length){cxCarregar();segue(r);return;}
-      S.orders=S.orders.concat(pv.ok);S.connLog=S.connLog||{};S.connLog[id]={ts:Date.now(),n:pv.ok.length};save();renderTV();if(ui.view==='pedidos'||ui.view==='gaiolas'||ui.view==='painel')render();
+      cxOrigem(d,pv.ok);S.orders=S.orders.concat(pv.ok);S.connLog=S.connLog||{};S.connLog[id]={ts:Date.now(),n:pv.ok.length};save();renderTV();if(ui.view==='pedidos'||ui.view==='gaiolas'||ui.view==='painel')render();
       toast(pv.ok.length+(pv.ok.length===1?' pedido novo':' pedidos novos')+' do '+CX[id].nome+'.'+(pv.prob.length?' Alguns ficaram de fora: importe à mão para ver.':''));cxCarregar();segue(r);return;
     }
     ui.impMap=d;ui.view='pedidos';ui.sub.pedidos='imp';ui.impSrc=id;impAplicar();cxCarregar();
@@ -3785,6 +3787,63 @@ function cxEnvCard(id){
   if(env&&env.dia)h+='<label class="interest"><input type="checkbox" data-cxest="'+id+'"'+((S.cxEst||{})[id]?' checked':'')+'> Enviar sozinho o que mudar, a cada 15 min neste aparelho</label>';
   return '<div class="cxenv">'+h+'</div>';
 }
+/* ---------- Rastreio de volta para a loja virtual ---------- */
+/* O campo org guarda de qual loja e de qual pedido de lá o pacote veio. O servidor confere os dois antes de gravar. */
+function cxOrigem(d,l){if(d.api&&CX[d.src]&&CX[d.src].ras)l.forEach(function(o){if(d.refs[o.id])o.org=d.src+'|'+d.refs[o.id];});}
+/* Só o que já passou pela conferência: o comprador é avisado de que o pedido foi enviado. */
+function cxRasLista(id){
+  var t0=Date.now()-20*DAY,l=S.orders.filter(function(o){return o.etapa===2;});
+  S.history.forEach(function(h){if(h.closedAt>=t0)l=l.concat(h.orders);});
+  return l.filter(function(o){return !o.canc&&o.rastreio&&o.org&&o.org.indexOf(id+'|')===0;});
+}
+function cxRasDe(id,o){var x=((S.cxRas||{})[id]||{st:{}}).st[o.id];return x&&x[1]===o.rastreio?x:null;}
+function cxRasFila(id,auto){return cxRasLista(id).filter(function(o){var x=cxRasDe(id,o);return !x||(x[0]!=='ok'&&!(auto&&x[3]>=4));});}
+function cxRasSozinho(id){return !!(S.cxRasAuto&&S.cxRasAuto[id]&&nvPronto&&!nvErro&&me&&me.perfil!=='galpao');}
+function cxRasSelo(o){
+  var id=String(o.org||'').split('|')[0],x=o.rastreio&&CX[id]&&cxRasDe(id,o);if(!x)return '';
+  return ' <span class="hint'+(x[0]==='ok'?'':' err-t')+'">'+(x[0]==='ok'?'Enviado à loja':'A loja não recebeu')+'</span>';
+}
+function cxRastreio(id,auto){
+  if(cx.busy)return;
+  if(S.sample){if(!auto)toast('Estes são dados de exemplo. Apague os exemplos antes de enviar.');return;}
+  var fila=cxRasFila(id,auto).map(function(o){return {pedido:o.id,ref:o.org.slice(id.length+1),codigo:o.rastreio};}),de=fila.length,st={},voltas=0,certos=0;
+  if(!de)return;
+  cx.busy=id;cx.ras={id:id,n:0,de:de};if(!auto)render();
+  (function anda(){
+    if(!fila.length)return Promise.resolve();if(++voltas>100)throw new Error('O envio demorou demais. Tente de novo.');
+    var l=fila.splice(0,15);cxTela();
+    return cxChamar({acao:'rastreio',conector:id,itens:l}).then(function(r){
+      var por={},foi=0;l.forEach(function(i){por[i.pedido]=i;});
+      (r.feitos||[]).forEach(function(x){var i=por[x.pedido];if(!i)return;delete por[x.pedido];foi++;if(x.st==='ok')certos++;st[x.pedido]=[x.st==='ok'?'ok':'erro',i.codigo,String(x.msg||'').slice(0,200)];});
+      cx.ras.n+=foi;var falta=l.filter(function(i){return por[i.pedido];});
+      /* Se a loja parou no meio, não insiste nesta vez. */
+      if(falta.length&&(!foi||!(r.resto||[]).length))throw new Error('A loja parou de responder. Faltam '+(falta.length+fila.length)+' para enviar.');
+      fila=falta.concat(fila);return anda();
+    });
+  })().then(function(){fecha('');},function(e){fecha(e.message);});
+  function fecha(erro){
+    cx.busy='';cx.ras=null;if(!me||!cx.st[id])return;
+    var ant=(S.cxRas||{})[id]||{st:{}},novo={ts:Date.now(),erro:erro,foi:ant.foi||certos>0,st:{}};
+    cxRasLista(id).forEach(function(o){var a=ant.st[o.id],x=st[o.id];if(x){if(x[0]!=='ok')x[3]=(a&&a[1]===x[1]?a[3]||0:0)+1;novo.st[o.id]=x;}else if(a)novo.st[o.id]=a;});
+    S.cxRas=S.cxRas||{};S.cxRas[id]=novo;save();
+    if(!auto){toast(certos?certos+(certos===1?' rastreio enviado':' rastreios enviados')+' ao '+CX[id].nome+'.':erro||'Nenhum rastreio foi aceito. Veja o motivo de cada pedido.');render();}else cxTela();
+  }
+}
+function cxRasCard(id){
+  var d=CX[id],st=cx.st[id];if(!NV||!d||!d.ras||!st||st.status!=='conectado'||me.perfil==='galpao')return '';
+  var env=(S.cxRas||{})[id],l=cxRasLista(id),f=cxRasFila(id),e=cx.ras&&cx.ras.id===id?cx.ras:null,ok=l.length-f.length,ruins=f.filter(function(o){return cxRasDe(id,o);}),nome=esc(d.nome),
+    sem=S.orders.filter(function(o){return !o.canc&&o.etapa===2&&!o.rastreio&&o.org&&o.org.indexOf(id+'|')===0;}).length;
+  var h='<h2 class="ct">Rastreio para a loja</h2><p>Devolve o código de rastreio aos pedidos que vieram do '+nome+', marca cada um como '+d.ras+' e pede para a loja avisar o comprador. Entram só os pedidos já conferidos.</p>';
+  if(env)h+='<p class="hint">Último envio: '+fmtTs(env.ts)+' às '+hhmm(env.ts)+'. '+ok+(ok===1?' pedido em dia':' pedidos em dia')+' na loja.</p>'+(env.erro?'<p class="hint err-t">'+esc(env.erro)+'</p>':'');
+  if(ruins.length)h+='<details class="ajuda" open><summary>'+ruins.length+(ruins.length===1?' pedido não foi aceito':' pedidos não foram aceitos')+'</summary><ul>'+ruins.slice(0,100).map(function(o){return '<li><b>Pedido '+esc(o.id)+'</b> <span class="mono">'+esc(o.rastreio)+'</span><br>'+esc(cxRasDe(id,o)[2])+'</li>';}).join('')+(ruins.length>100?'<li>e mais '+(ruins.length-100)+'</li>':'')+'</ul></details>';
+  if(sem)h+='<p class="hint">'+sem+(sem===1?' pedido conferido ainda está':' pedidos conferidos ainda estão')+' sem código. <button class="lk" data-act="nav" data-v="pedidos">Preencher em Pedidos</button></p>';
+  if(ui.confirm==='cxr:'+id&&!cx.busy)h+='<div class="alert"><b>Enviar '+f.length+(f.length===1?' rastreio':' rastreios')+' ao '+nome+'?</b> '+(f.length===1?'O comprador é avisado':'Os compradores são avisados')+' e isso não dá para desfazer.<div class="acts"><button class="btn pri" data-act="cx-ras-do" data-id="'+id+'">Enviar agora</button><button class="btn" data-act="cx-env-x">Cancelar</button></div></div>';
+  else if(f.length||e)h+='<div class="acts"><button class="btn pri" data-act="cx-ras" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>'+(e?'Enviando '+e.n+' de '+e.de:'Enviar '+f.length+(f.length===1?' rastreio':' rastreios'))+'</button></div>';
+  else h+='<p class="hint">Nenhum rastreio esperando envio.</p>';
+  /* Como no estoque, o automático só aparece depois de um envio que deu certo. */
+  if(env&&env.foi)h+='<label class="interest"><input type="checkbox" data-cxras="'+id+'"'+((S.cxRasAuto||{})[id]?' checked':'')+'> Enviar sozinho os próximos, a cada 15 min neste aparelho</label>';
+  return '<section class="card cxras">'+h+'</section>';
+}
 function cxCard(id,proprio){
   var d=CX[id];if(!d)return '';
   var tit='<div class="top"><b>Conexão direta</b>';
@@ -3805,7 +3864,7 @@ function cxCard(id,proprio){
   }else if(!con&&!st.tem_chaves&&!adm){
     h+='<p class="hint">Peça ao administrador da loja para conectar.</p>';
   }else if(!con&&d.oauth&&adm){
-    h+=(facil?'<p class="hint">Abre a página '+esc(d.nome)+': entre com o login da loja e toque em Autorizar. O Skannio lê os pedidos e só muda estoque e preço lá se você mandar.</p>':'')
+    h+=(facil?'<p class="hint">Abre a página '+esc(d.nome)+': entre com o login da loja e toque em Autorizar. O Skannio lê os pedidos e só muda estoque, preço'+(d.ras?' e rastreio':'')+' lá se você mandar.</p>':'')
      +'<div class="acts"><button class="btn sm pri" data-act="cx-aut" data-id="'+id+'"'+(cx.busy?' disabled':'')+'>Conectar '+esc(d.nome)+'</button>'
      +(d.campos.length?'<button class="btn sm" data-act="cx-ed" data-id="'+id+'">'+(facil?'Usar aplicativo próprio':'Alterar chaves')+'</button>':'')+(st.tem_chaves?sair:'')+'</div>';
   }
@@ -3850,7 +3909,7 @@ function cxAutorizar(id,w){
   },function(e){if(w&&!w.closed)w.close();toast(e.message);});
 }
 /* Só atualiza a tela sozinho se ninguém estiver digitando nela. */
-function cxTela(){var f=document.activeElement;if(ui.view==='int'&&!(f&&$('#view').contains(f)&&/^(INPUT|TEXTAREA)$/.test(f.tagName)))render();}
+function cxTela(){var f=document.activeElement;if(ui.view==='int'&&!(f&&$('#view').contains(f)&&f.type!=='checkbox'&&/^(INPUT|TEXTAREA)$/.test(f.tagName)))render();}
 function cxInfo(){
   if(cx.app)return Promise.resolve(cx.app);
   return cxChamar({acao:'info'}).then(function(r){cx.app=r.app||{};cxTela();return cx.app;},function(){cx.app={};return cx.app;});
@@ -3869,19 +3928,24 @@ window.addEventListener('focus',function(){if(ui.view==='int'&&cxPronto()){cx.ca
 /* Um canal por vez: o próximo entra na volta seguinte. */
 setInterval(function(){
   if(!me||!cxPronto()||document.hidden||cx.busy)return;
-  var ids=Object.keys(CX).filter(function(id){return (S.cxAuto&&S.cxAuto[id])||cxEnviaSozinho(id);});if(!ids.length)return;
+  var ids=Object.keys(CX).filter(function(id){return (S.cxAuto&&S.cxAuto[id])||cxEnviaSozinho(id)||cxRasSozinho(id);});if(!ids.length)return;
   if(!cx.carregado){cxCarregar();return;}
   S.cxUlt=S.cxUlt||{};
+  var ra=ids.filter(function(x){return cx.st[x]&&cx.st[x].status==='conectado'&&cxRasSozinho(x)&&Date.now()-(((S.cxRas||{})[x]||{}).ts||0)>=15*60000&&cxRasFila(x,true).length;})[0];
+  if(ra){cxRastreio(ra,true);return;}
+  ids=ids.filter(function(x){return (S.cxAuto&&S.cxAuto[x])||cxEnviaSozinho(x);});
   var id=ids.filter(function(x){return cx.st[x]&&cx.st[x].status==='conectado'&&Date.now()-(S.cxUlt[x]||0)>=15*60000;}).sort(function(x,y){return (S.cxUlt[x]||0)-(S.cxUlt[y]||0);})[0];
   if(!id)return;S.cxUlt[id]=Date.now();
   if(S.cxAuto&&S.cxAuto[id])cxBuscar(id,true);else cxEnviar(id,true);
 },60000);
-document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var pr=t.getAttribute('data-cxpre'),en=t.getAttribute('data-cxest');if(pr){S.cxPre=S.cxPre||{};S.cxPre[pr]=t.checked;save();return;}
+document.addEventListener('change',function(e){var t=e.target;if(!me||!t.getAttribute)return;var pr=t.getAttribute('data-cxpre'),en=t.getAttribute('data-cxest'),ra=t.getAttribute('data-cxras');
+  if(ra){S.cxRasAuto=S.cxRasAuto||{};S.cxRasAuto[ra]=t.checked;save();toast(t.checked?'O rastreio vai sozinho para o '+CX[ra].nome+' enquanto o app estiver aberto.':'Envio automático desligado.');return;}
+  if(pr){S.cxPre=S.cxPre||{};S.cxPre[pr]=t.checked;save();return;}
   if(en){S.cxEst=S.cxEst||{};S.cxEst[en]=t.checked;save();toast(t.checked?'O estoque vai sozinho para o '+CX[en].nome+' enquanto o app estiver aberto.':'Envio automático desligado.');return;}
   var k=t.getAttribute('data-cxauto');if(k){S.cxAuto=S.cxAuto||{};S.cxAuto[k]=t.checked;S.cxUlt=S.cxUlt||{};S.cxUlt[k]=t.checked?0:Date.now();save();toast(t.checked?'Vai buscar pedidos do '+CX[k].nome+' a cada 15 min enquanto o app estiver aberto.':'Busca automática desligada.');}});
 
 /* ---------- Central de integrações (js/integracoes.js) ---------- */
-var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxEnvCard:cxEnvCard,cxEsperando:cxEsperando,cxCarregar:cxCarregar,connInfo:connInfo,itens:itens,itemProd:itemProd,ativos:ativos,resumoItens:resumoItens,prodBySku:prodBySku,vincK:vincK,mov:mov,precoDe:precoDe,reservas:reservas,csvDown:csvDown,n2:n2,todayISO:todayISO,SITS:IMP_FORA.slice(1).map(function(x){return x[1];}),save:save,toast:toast});
+var IG=window.SkannioIntegracoes({get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,fmtTs:fmtTs,vazio:vazio,render:render,allowed:allowed,CX:CX,cx:cx,cxCard:cxCard,cxEnvCard:cxEnvCard,cxRasCard:cxRasCard,cxEsperando:cxEsperando,cxCarregar:cxCarregar,connInfo:connInfo,itens:itens,itemProd:itemProd,ativos:ativos,resumoItens:resumoItens,prodBySku:prodBySku,vincK:vincK,mov:mov,precoDe:precoDe,reservas:reservas,csvDown:csvDown,n2:n2,todayISO:todayISO,SITS:IMP_FORA.slice(1).map(function(x){return x[1];}),save:save,toast:toast});
 IG.LISTA.forEach(function(c){if(c.g!=='log'&&!IMP_ORIG[c.id])IMP_ORIG[c.id]=c.canal?{nome:c.nome,canal:c.canal}:{nome:c.nome};});
 
 /* ---------- Gestão comercial (js/gestao.js) ---------- */
