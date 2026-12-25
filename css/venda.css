@@ -99,7 +99,7 @@ html:has(.venda){scroll-behavior:smooth}
 .venda .fim .btn{background:#000;color:#fff;border-color:#000}
 .vf{display:flex;justify-content:space-between;gap:16px 40px;flex-wrap:wrap;padding-block:32px calc(32px + env(safe-area-inset-bottom,0px));font-size:15px}
 .vf p{max-width:70ch}.vf nav{display:flex;gap:22px;flex-wrap:wrap}.vf a{color:inherit;padding:4px 0}
-.vf .falta{background:var(--warn);color:#000;padding:0 4px;font-weight:600}
+.vf .falta{font-size:inherit;letter-spacing:0;background:var(--warn);color:#000;padding:0 4px;font-weight:600}
 
 @media (max-width:960px){
   .abre,.dia-g,.tvs-t,.dep-i,.faq{grid-template-columns:minmax(0,1fr)}
