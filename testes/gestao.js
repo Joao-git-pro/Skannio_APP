@@ -54,6 +54,66 @@ caso('orçamento vira pedido uma vez só', async p => {
   assert.match(decodeURIComponent(await p.getAttribute('[data-act=x-orc-env]', 'href')), /ORC-1001/); await p.click('[data-act=x-orc-ped]');
   const s = await estado(p); assert.equal(s.pvendas.length, 1); assert.equal(s.orcs[0].st, 'aprovado'); assert.equal(s.pvendas[0].itens[0].sku, 'DC-003');
 });
+/* Nota fiscal: o simulador do PlugNotas é imitado aqui; nada sai para a internet. */
+async function simulador(p, resumo = [{ status: 'CONCLUIDO' }], recusa) {
+  const env = []; let n = 0;
+  await p.route('https://api.sandbox.plugnotas.com.br/**', async r => {
+    const q = r.request(), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: h });
+    if (resumo === 'fora') return r.abort();
+    if (q.method() === 'POST') { env.push(q.postDataJSON()[0]); return r.fulfill(recusa ? { status: 400, headers: h, json: recusa } : { status: 200, headers: h, json: { documents: [{ id: 'abc123' }], protocol: 'x' } }); }
+    await r.fulfill({ status: 200, headers: h, json: [resumo[Math.min(n++, resumo.length - 1)]] });
+  });
+  return env;
+}
+async function cadastroFiscal(p, uf = ['Curitiba', 'PR'], ie = '') {
+  await vai(p, 'pv', 'n'); await p.click('[data-act=x-nf-ex]');
+  await vai(p, 'pv', 'p'); await p.click('[data-act=x-pv]'); assert.match(await p.textContent('.nfp'), /Maria Souza[\s\S]*CPF ou CNPJ, rua, número, bairro, cidade, UF e CEP/);
+  assert.equal(await p.locator('[data-act=x-nf-emi]').count(), 0);
+  await p.click('[data-act=x-nf-cli]');
+  for (const [k, v] of [['doc', '529.982.247-25'], ['end', 'Rua das Flores'], ['nro', '10'], ['bairro', 'Centro'], ['cidade', uf[0]], ['uf', uf[1].toLowerCase()], ['cep', '80010-000'], ['ie', ie]]) await p.fill(`#painel [name=${k}]`, v);
+  await p.click('[data-form=x-cli] [type=submit]'); await p.waitForSelector('[data-nota]');
+}
+async function fiscal(p, campos) {
+  await p.click('[data-act=x-nf-prod]'); for (const [k, v] of Object.entries(campos)) { const c = p.locator(`#painel [name=${k}]`); await (await c.evaluate(e => e.tagName) === 'SELECT' ? c.selectOption(v) : c.fill(v)); }
+  await p.click('[data-form=edit-prod] [type=submit]');
+}
+caso('nota: aponta o que falta, volta ao pedido e testa com dados inventados', async p => {
+  const env = await simulador(p, [{ status: 'PROCESSANDO' }, { status: 'CONCLUIDO' }]), o = await pedido(p, ['DC-001', 'DC-001', 'DC-002'], { desc: '10,01', parc: '2' });
+  await p.click('[data-act=painel-x]'); await cadastroFiscal(p);
+  await fiscal(p, { ncm: '123' }); assert.match(await p.textContent('#pe_err'), /8 dígitos/); await p.click('[data-act=painel-x]');
+  await p.click('[data-act=x-pv]'); await fiscal(p, { ncm: '6911.10.10' }); await p.waitForSelector('[data-nota]'); await fiscal(p, { ncm: '63049200', st: '1', cest: '2003800', fab: '' });
+  await p.click('[data-act=x-nf-emi]'); await p.waitForSelector('[data-nota] .s2');
+  const s = await estado(p), nf = s.pvendas[0].nf, n = env[0], txt = JSON.stringify(n);
+  assert.equal(nf.st, 'ok'); assert.equal(nf.sim, 1); assert.equal(env.length, 1);
+  assert.doesNotMatch(txt, /Maria|52998224725|Flores|11222333000181|Exemplo|Skannio/i); for (const i of o.itens) assert.ok(!txt.includes(i.nome));
+  assert.deepEqual(n.itens.map(i => [i.cfop, i.tributos.icms.cst, i.cest]), [['6108', '102', undefined], ['6404', '500', '2003800']]);
+  const tot = soma(o.itens.map(i => i.qtd * i.preco)) - 10.01; assert.equal(soma(n.itens.map(i => i.valor - (i.valorDesconto || 0))), soma([tot]));
+  assert.equal(n.pagamentos[0].meio, '17'); assert.equal(n.pagamentos[0].valor, soma([tot])); assert.equal(soma(n.cobranca.parcelas.map(x => x.valor)), soma([tot])); assert.match(n.cobranca.parcelas[0].dataVencimento, /^\d{4}-\d\d-\d\d$/);
+  await p.click('[data-act=painel-x]'); await vai(p, 'pv', 'n'); assert.match(await p.textContent('#xlista'), /Teste aceito/);
+});
+caso('nota: CFOP dentro do estado, para empresa de fora e frete rateado', async p => {
+  const env = await simulador(p); await pedido(p, ['DC-001']); await p.click('[data-act=painel-x]'); await cadastroFiscal(p, ['sao paulo', 'SP']); await fiscal(p, { ncm: '69111010', fab: '1' });
+  await p.click('[data-act=x-nf-emi]'); await p.waitForSelector('[data-nota] .s2'); assert.equal(env[0].itens[0].cfop, '5101');
+  await p.evaluate(() => 0); await p.click('[data-act=x-cli]'); await p.fill('#painel [name=cidade]', 'Curitiba'); await p.fill('#painel [name=uf]', 'PR'); await p.fill('#painel [name=ie]', '123.45'); await p.click('[data-form=x-cli] [type=submit]');
+  await p.click('[data-act=x-pv]'); await p.click('[data-act=x-pv-ed]'); await item(p, 'DC-002'); await p.fill('[data-m="pvE.frete"]', '10,01'); await p.click('[data-act=x-pv-ok][data-v=aprovado]'); await fiscal(p, { ncm: '69111010' });
+  assert.match(await p.textContent('[data-nota]'), /pedido mudou depois do teste/); await p.click('[data-act=x-nf-emi]'); await p.waitForFunction(() => !/Testando|mudou/.test(document.querySelector('[data-nota]').textContent));
+  assert.deepEqual(env[1].itens.map(i => i.cfop), ['6101', '6102']); assert.equal(soma(env[1].itens.map(i => i.valorFrete)), 10.01); assert.equal(env[1].consumidorFinal, false); assert.equal(env[1].transporte.modalidadeFrete, '0');
+});
+caso('nota: cidade errada, recusa e simulador fora do ar', async p => {
+  await simulador(p, [{ status: 'REJEITADO', mensagem: 'NCM inexistente' }]); await pedido(p, ['DC-001']); await p.click('[data-act=painel-x]'); await cadastroFiscal(p, ['Curitibaa', 'PR']); await fiscal(p, { ncm: '69111010' });
+  await p.waitForFunction(() => /Curitibaa não existe em PR/.test(document.querySelector('.nfp').textContent)); await p.click('[data-act=x-nf-cli]'); await p.fill('#painel [name=cidade]', 'Curitiba'); await p.click('[data-form=x-cli] [type=submit]');
+  await p.click('[data-act=x-nf-emi]'); await p.waitForSelector('[data-nota] .zero'); assert.match(await p.textContent('[data-nota]'), /NCM inexistente/);
+  await p.unroute('https://api.sandbox.plugnotas.com.br/**'); await simulador(p, [], { error: { message: 'Falha', data: { fields: { 'documento[0].itens[0].ncm': 'Preenchimento obrigatório' } } } });
+  await p.click('[data-act=x-nf-emi]'); await p.waitForFunction(() => /itens\[0\]\.ncm: Preenchimento/.test(document.querySelector('[data-nota]').textContent));
+  await p.unroute('https://api.sandbox.plugnotas.com.br/**'); await simulador(p, 'fora'); await p.click('[data-act=x-nf-emi]'); await p.waitForSelector('[data-nota] .alert'); assert.match(await p.textContent('[data-nota] .alert'), /não respondeu/);
+  await p.evaluate(() => { window.print = () => { window.folha = document.querySelector('#printArea').textContent; }; }); await p.click('[data-act=x-nf-ver]'); assert.match(await p.evaluate(() => window.folha), /SEM VALOR FISCAL[\s\S]*Maria Souza[\s\S]*6108/);
+});
+caso('nota: dados da empresa são conferidos e guardados', async p => {
+  await vai(p, 'pv', 'n'); await p.click('[data-act=x-nf-emp]'); await p.fill('[name=doc]', '11.222.333/0001-80'); await p.click('[data-form=x-nf-emp] [type=submit]'); assert.match(await p.textContent('#nf_err'), /não é válido/);
+  await p.fill('[name=doc]', '11.222.333/0001-81'); await p.fill('[name=nome]', 'Loja Teste'); await p.selectOption('[name=crt]', '4'); await p.click('[data-form=x-nf-emp] [type=submit]');
+  const f = (await estado(p)).fis; assert.equal(f.crt, 4); assert.equal(f.doc, '11222333000181'); assert.match(await p.textContent('.nfc'), /Falta: rua, número/); assert.doesNotMatch(await p.textContent('.nfc'), /Falta:[^.]*inscrição/);
+});
 caso('CPF e CNPJ, inclusive com letras', async p => {
   await vai(p, 'cli'); await p.click('[data-act=x-cli][data-id=""]'); await p.fill('[name=nome]', 'Empresa');
   await p.fill('[name=doc]', '111.111.111-11'); await p.click('[data-form=x-cli] [type=submit]'); assert.match(await p.textContent('#xc_err'), /não é válido/);
@@ -117,7 +177,7 @@ caso('escritório não abre caixa nem relatórios', async p => {
 for (const [nome, viewport] of [['celular', { width: 390, height: 844 }], ['computador', { width: 1366, height: 768 }]]) caso('telas novas cabem no ' + nome, async p => {
   await vai(p, 'est', 'd'); await p.fill('#xdep', 'Garagem'); await p.press('#xdep', 'Enter'); await vai(p, 'caixa'); await p.fill('[data-m="ncx.nome"]', 'Banco'); await p.click('[data-form=x-cx] [type=submit]');
   await pedido(p, ['DC-001', 'DC-002']); if (process.env.FOTOS) await p.waitForTimeout(400), await p.screenshot({ path: `${process.env.FOTOS}/painel-${nome}.png` }); await p.click('[data-act=painel-x]');
-  for (const [v, ss] of Object.entries({ pv: ['p', 'o'], cli: [null], cat: ['p', 'k', 'v'], est: ['d'], caixa: ['s', 'e', 'o'], rel: ['m', 'p', 'c', 'f'] })) for (const s of ss) {
+  for (const [v, ss] of Object.entries({ pv: ['p', 'o', 'n'], cli: [null], cat: ['p', 'k', 'v'], est: ['d'], caixa: ['s', 'e', 'o'], rel: ['m', 'p', 'c', 'f'] })) for (const s of ss) {
     await vai(p, v, s); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= viewport.width, `${v}:${s}`);
     if (process.env.FOTOS) { await p.waitForTimeout(450); await p.screenshot({ path: `${process.env.FOTOS}/${v}-${s}-${nome}.png` }); }
   }

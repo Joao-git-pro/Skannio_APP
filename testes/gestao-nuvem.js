@@ -42,6 +42,12 @@ const pedido = async (p, nome) => { await vai(p, 'pv'); await p.click('[data-act
       const o = (await est(b)).pvendas.find(x => x.dir); await vai(b, 'pv'); await b.click(`[data-act=x-pv][data-id="${o.id}"]`); await b.click('[data-act=x-pv-can]'); await b.click('[data-act=x-pv-can]'); await b.waitForTimeout(700); await sinc(b, a, g);
       for (const p of [a, b, g]) assert.equal(await saldo(p, 'V1'), 20); const s = await est(a); assert.equal(s.contas.length, 0); assert.equal(s.pvendas.find(x => x.id === o.id).st, 'cancelado');
     });
+    await passo('dados da nota fiscal chegam ao outro aparelho e ninguém os apaga', async () => {
+      await vai(a, 'pv', 'n'); await a.click('[data-act=x-nf-ex]'); await vai(a, 'est', 's'); await a.click('[data-act=prod][data-id=V1]'); await a.fill('[name=ncm]', '69111010'); await a.click('[data-form=edit-prod] [type=submit]');
+      await vai(a, 'cli'); await a.click('[data-act=x-cli]:not([data-id=""])'); await a.fill('[name=bairro]', 'Centro'); await a.fill('[name=nro]', '10'); await a.click('[data-form=x-cli] [type=submit]');
+      await sinc(a, b, g); await vai(b, 'est', 's'); await b.click('[data-act=prod][data-id=V1]'); await b.fill('#pe_preco', '55'); await b.click('[data-form=edit-prod] [type=submit]'); await sinc(b, g, a);
+      for (const p of [a, b]) { const s = await est(p); assert.equal(s.fis.doc, '11222333000181'); assert.equal(s.fis.ex, 1); const v = s.products.find(x => x.sku === 'V1'); assert.equal(v.fis.ncm, '69111010'); assert.equal(v.preco, 55); assert.ok(s.clientes.some(c => c.bairro === 'Centro' && c.nro === '10')); }
+    });
     await passo('aparelho que ignorou os tipos novos busca tudo de novo uma vez', async () => {
       await b.evaluate(k => new Promise(ok => { const s = JSON.parse(localStorage.getItem(k)); s.pvendas = []; s.clientes = []; const r = indexedDB.open('skannio-nuvem'); r.onsuccess = () => { const t = r.result.transaction('sync', 'readwrite'), o = t.objectStore('sync'); o.getAllKeys().onsuccess = e => e.target.result.filter(x => /^(venda_ped|cliente)\|/.test(x)).forEach(x => o.delete(x)); o.get('#').onsuccess = e => { const v = e.target.result; delete v.v.tipos; o.put(v); }; t.oncomplete = () => { r.result.close(); window.addEventListener('pagehide', () => localStorage.setItem(k, JSON.stringify(s))); ok(); }; }; }), EST);
       await b.reload(); await b.waitForSelector('#shell:not([hidden])'); await sinc(b); const s = await est(b); assert.equal(s.pvendas.length, 3); assert.equal(s.clientes.length, 2); assert.equal(await saldo(b, 'V1'), 20);
