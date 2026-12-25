@@ -129,6 +129,30 @@ caso('kit baixa os componentes no balcão e na expedição', async p => {
   assert.equal(saldo(s, 'DC-001'), saldo(a, 'DC-001') - 2); assert.equal(saldo(s, 'DC-002'), saldo(a, 'DC-002') - 1); assert.ok(!s.movs.some(m => m.sku === 'KIT-1'));
   await p.click('[data-act=x-pv-can]'); await p.click('[data-act=x-pv-can]'); s = await estado(p); assert.equal(saldo(s, 'DC-001'), saldo(a, 'DC-001')); assert.equal(saldo(s, 'KIT-1'), saldo(a, 'KIT-1'));
 });
+caso('balcão cobra o preço do canal mostrado e soma o kit com o componente avulso', async p => {
+  await vai(p, 'cat', 'k'); await p.fill('[data-m="kit.nome"]', 'Kit sala'); await p.fill('[data-m="kit.sku"]', 'KIT-1'); await p.fill('[data-m="kit.preco"]', '100');
+  await p.selectOption('#xk_p', 'DC-001'); await p.fill('#xk_q', '2'); await p.click('[data-form=x-kit-i] [type=submit]'); await p.click('[data-act=x-kit-ok]');
+  await vai(p, 'cat', 'p'); await p.selectOption('#xprecs', 'DC-002'); await p.fill('[data-xpc="Shopee"][data-sku="DC-002"]', '777,10'); await p.press('[data-xpc="Shopee"][data-sku="DC-002"]', 'Tab');
+  await vai(p, 'vendas', 'b'); const bv = async c => { await p.fill('#vndIn', c); await p.press('#vndIn', 'Enter'); };
+  await p.selectOption('[data-m="cartm.canal"]', 'Loja própria'); await bv('DC-002'); assert.doesNotMatch(await p.textContent('aside .total'), /777,10/);
+  await p.selectOption('[data-m="cartm.canal"]', 'Shopee'); assert.match(await p.textContent('aside .total'), /777,10/);
+  await p.click('[data-act=cart-do]'); let s = await estado(p); assert.equal(s.sales[0].valor, 777.1);
+  const n = saldo(s, 'DC-001'), baixas = s.movs.length, k = Math.floor(n / 2);
+  for (let i = 0; i < k; i++) await bv('KIT-1'); for (let i = 0; i <= n - 2 * k; i++) await bv('DC-001'); await p.click('[data-act=cart-do]');
+  assert.match(await p.textContent('#view'), /Venda não registrada/); s = await estado(p); assert.equal(saldo(s, 'DC-001'), n); assert.equal(s.movs.length, baixas);
+});
+caso('devolução vale o que foi vendido e o que volta à prateleira sai do custo', async p => {
+  await vai(p, 'cat', 'p'); await p.selectOption('#xprecs', 'DC-002'); await p.fill('[data-xpc="Shopee"][data-sku="DC-002"]', '777,10'); await p.press('[data-xpc="Shopee"][data-sku="DC-002"]', 'Tab');
+  await vai(p, 'pedidos', 'imp'); await p.fill('#csv', 'pedido;canal;produto;codigo;coleta;sku;quantidade\nS1;Shopee;Manta;BR111111111111;;DC-002;2'); await p.click('[data-act=imp-do]'); await p.click('[data-act=imp-ok]');
+  for (const n of [1, 2]) { await vai(p, 'bip'); await p.click(`[data-act=stage][data-v="${n}"]`); await bipa(p, 'BR111111111111'); }
+  await vai(p, 'dev', 'r'); await p.fill('#devIn', 'S1'); await p.press('#devIn', 'Enter'); await p.click('[data-form=devreg] [type=submit]');
+  assert.equal((await estado(p)).returns[0].valor, 777.1);
+  await vai(p, 'fin', 'r'); const dre = await p.textContent('.dre'); assert.match(dre, /Custo do que voltou ao estoque/);
+});
+caso('pacote cancelado em Pacotes avisa no pedido de venda', async p => {
+  await pedido(p, ['DC-001']); await p.click('[data-act=x-pv-exp]'); await p.click('[data-act=x-pv-pac]'); await p.click('[data-act=ped-canc]'); await p.click('[data-act=ped-canc-do]');
+  await vai(p, 'pv'); await p.click('[data-act=x-pv]'); const t = await p.textContent('#painel'); assert.match(t, /foi cancelado em Pacotes/); assert.doesNotMatch(t, /baixa quando o galpão/);
+});
 caso('variações criam uma combinação por produto', async p => {
   await vai(p, 'cat', 'v'); for (const [k, v] of [['nome', 'Capa'], ['sku', 'cp'], ['a', 'Azul, Verde, azul'], ['b', '45 cm, 50 cm'], ['preco', '50']]) await p.fill(`[data-m="vr.${k}"]`, v);
   await p.click('[data-act=x-var-ok]'); assert.deepEqual((await estado(p)).products.filter(x => x.pai).map(x => x.sku), ['CP-AZUL-45CM', 'CP-AZUL-50CM', 'CP-VERD-45CM', 'CP-VERD-50CM']);
