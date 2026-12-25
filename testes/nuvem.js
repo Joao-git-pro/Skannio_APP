@@ -6,7 +6,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 let site, srv, browser, erros = [];
 const aparelho = async () => {
   const ctx = await browser.newContext({ locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block' });
-  await ctx.addInitScript(u => { window.SKANNIO_NUVEM = u; }, srv.url);
+  await ctx.addInitScript(u => { window.SKANNIO_NUVEM = u; const si = window.setInterval; window.minuto = []; window.setInterval = (f, t) => t === 60000 ? (window.minuto.push(f), 0) : si(f, t); }, srv.url);
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => erros.push(e.message)); await p.goto(site); return p;
 };
 const est = (p, k = EST) => p.evaluate(k => JSON.parse(localStorage.getItem(k)), k);
@@ -44,14 +44,29 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
       assert.equal(await saldo(b, 'V1'), 40); assert.equal((await est(g)).orders[0].id, 'A1'); assert.match(await g.textContent('#view h1'), /Bipagem/);
     });
     await passo('central só libera o canal que o servidor confirma', async () => {
-      const cx = {}, cab = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, J = (r, x) => r.fulfill({ status: 200, headers: cab, json: x });
+      let vendeu = 2, canc = []; const env = [], cx = {}, cab = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, J = (r, x) => r.fulfill({ status: 200, headers: cab, json: x });
       await a.route('**/rest/v1/conexoes*', r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 200, headers: cab }) : J(r, Object.values(cx)));
       await a.route('**/functions/v1/conectores', r => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cab }); const c = r.request().postDataJSON();
-        if (c.acao === 'info') return J(r, { app: { sp: true, nv: false, ml: false, bling: false } }); if (c.acao === 'desconectar') delete cx[c.conector]; if (c.acao === 'salvar') { assert.deepEqual(Object.keys(c.segredos).sort(), ['consumer_key', 'consumer_secret', 'url']); cx.woo = { conector: 'woo', status: 'conectado', conta: 'loja.exemplo', tem_chaves: true }; } return J(r, { ok: true }); });
+        if (c.acao === 'info') return J(r, { app: { sp: true, nv: false, ml: false, bling: false } }); if (c.acao === 'pedidos') return J(r, { linhas: [], cancelados: canc, espera: [{ pedido: 'W1', sku: 'V1', nome: 'Vaso', qtd: vendeu }] }); if (c.acao === 'estoque') { env.push(c); const resto = env.length === 1 ? ['V1'] : []; return J(r, { prox: null, resto, feitos: c.itens.filter(i => !resto.includes(i.sku)).map(i => ({ sku: i.sku, st: i.sku === 'V1' ? 'ok' : 'nao', refs: i.sku === 'V1' ? ['7'] : [] })) }); }
+        if (c.acao === 'desconectar') delete cx[c.conector]; if (c.acao === 'salvar') { assert.deepEqual(Object.keys(c.segredos).sort(), ['consumer_key', 'consumer_secret', 'url']); cx.woo = { conector: 'woo', status: 'conectado', conta: 'loja.exemplo', tem_chaves: true }; } return J(r, { ok: true }); });
       cx.nv = { conector: 'nv', status: 'erro', erro: 'O acesso expirou.', tem_chaves: true }; await vai(a, 'int', 'c'); await a.click('[data-act=ig-f][data-v=dir]'); await a.waitForSelector('.ig:has-text("Shopee")');
       assert.deepEqual((await a.locator('.ig b').allTextContents()).sort(), ['Nuvemshop', 'Shopee', 'Tiny / Olist', 'WooCommerce']); await a.click('.ig:has-text("Shopee")'); assert.ok(await a.isVisible('[data-act=cx-aut][data-id=sp]')); await a.click('[data-act=ig-x]');
       await a.click('.ig:has-text("Nuvemshop")'); await a.click('[data-act=cx-desc]'); await a.click('[data-act=cx-desc-do]'); await a.waitForSelector('text=Falta o cadastro do aplicativo do Skannio na Nuvemshop'); await a.click('[data-act=ig-x]');
       await a.click('.ig:has-text("WooCommerce")'); for (const [k, v] of [['url', 'https://loja.exemplo'], ['consumer_key', 'ck_1'], ['consumer_secret', 'cs_1']]) await a.fill(`[data-cx=woo][data-k=${k}]`, v); await a.click('[data-act=cx-salvar]'); await a.waitForSelector('[data-act=cx-buscar][data-id=woo]');
+      /* Envio de estoque: desconta o que o canal vendeu e ainda não chegou, repete o que faltou e só manda sozinho o que mudou. */
+      const s0 = (await est(a)).products.find(x => x.sku === 'V1').saldo; assert.equal(await a.locator('[data-cxest]').count(), 0); await a.fill('[data-igr=res]', '1'); await a.press('[data-igr=res]', 'Tab');
+      await a.click('[data-act=cx-env]'); assert.equal(env.length, 0); if (process.env.FOTOS) await a.screenshot({ path: process.env.FOTOS + '/envio-confirma.png', fullPage: true }); await a.click('[data-act=cx-env-do]'); await a.waitForSelector('text=Último envio');
+      const q = i => i.itens.find(x => x.sku === 'V1'), total = (await est(a)).products.length, res = (await est(a)).orders.filter(o => o.etapa < 2 && o.itens.some(i => i.sku === 'V1')).reduce((n, o) => n + o.itens.filter(i => i.sku === 'V1').reduce((m, i) => m + i.qtd, 0), 0);
+      assert.equal(env.length, 2); assert.equal(env[0].itens.length, total); assert.deepEqual(env[1].itens.map(x => x.sku), ['V1']); assert.equal(q(env[0]).qtd, s0 - res - 2 - 1); assert.equal(q(env[0]).preco, undefined);
+      await a.setViewportSize({ width: 390, height: 844 }); await a.click('.cxenv summary'); assert.ok(await a.evaluate(() => document.documentElement.scrollWidth) <= 390); if (process.env.FOTOS) { await a.waitForTimeout(3500); await a.locator('.cxenv').screenshot({ path: process.env.FOTOS + '/envio-celular.png' }); } await a.setViewportSize({ width: 1280, height: 720 });
+      const minuto = async () => { await a.evaluate(() => window.minuto.forEach(f => f())); await a.waitForTimeout(400); }; await a.check('[data-cxest=woo]'); await minuto(); assert.equal(env.length, 2);
+      await a.evaluate(() => { const x = Date.now; Date.now = () => x() + 16 * 60000; }); vendeu = 5; await minuto(); assert.equal(env.length, 3); assert.deepEqual(env[2].itens.map(x => [x.sku, x.qtd, x.refs]), [['V1', s0 - res - 5 - 1, ['7']]]);
+      /* Cancelado no canal cai aqui uma vez só; mesmo número com outro produto não cai. */
+      await importa(a, 'pedido;canal;codigo;sku;produto;quantidade\n901;Loja própria;ZC000001;V1;Vaso;1\n902;Loja própria;ZC000002;V1;Vaso;1'); canc = [{ pedido: '901', skus: ['v1'] }, { pedido: '902', skus: ['OUTRO'] }]; await vai(a, 'int', 'c'); await a.click('[data-act=cx-buscar]'); await a.waitForSelector('text=1 pedido cancelado no WooCommerce');
+      const c9 = async id => !!(await est(a)).orders.find(o => o.id === id).canc; assert.deepEqual([await c9('901'), await c9('902')], [true, false]);
+      const tira = v => a.evaluate(([v]) => { const b = document.createElement('button'); b.dataset.act = v; b.dataset.id = '901'; document.body.append(b); b.click(); b.remove(); }, [v]); await tira('ped-reat'); await a.keyboard.press('Escape'); await vai(a, 'int', 'c'); await a.click('[data-act=cx-buscar]'); await a.waitForTimeout(400); assert.equal(await c9('901'), false);
+      for (const id of ['901', '902']) await a.evaluate(id => { const b = document.createElement('button'); b.dataset.act = 'ped-canc-do'; b.dataset.id = id; document.body.append(b); b.click(); b.remove(); }, id); await a.keyboard.press('Escape'); await vai(a, 'int', 'c');
+      await a.fill('[data-igr=res]', '0'); await a.press('[data-igr=res]', 'Tab');
       await a.click('[data-act=ig-x]'); await a.click('[data-act=ig-f][data-v=""]'); assert.match(await a.textContent('#iglista'), /^Em uso.*?WooCommerce.*?Conectado/); await a.unroute('**/rest/v1/conexoes*'); await a.unroute('**/functions/v1/conectores');
     });
     await passo('vínculo de produto chega e sai no outro aparelho', async () => {
