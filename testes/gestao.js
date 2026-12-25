@@ -157,6 +157,29 @@ caso('extrato do banco concilia, dá baixa e não repete', async p => {
   await p.click('[data-act=x-ofx-x]'); await carrega(); await p.waitForSelector('.tile'); assert.equal(await p.locator('[data-act=x-ofx-1]').count(), 0);
   await vai(p, 'caixa', 's'); assert.match((await p.textContent('.cols')).replace(/\s/g, ' '), /-R\$ 812,50/);
 });
+caso('Pix: código no padrão do Banco Central, QR Code que se lê e chave conferida', async p => {
+  /* Exemplo do manual do Banco Central, com o CRC publicado lá. */
+  assert.equal(await p.evaluate(() => window.SkannioPix({ esc: x => x }, {}).codigo({ chave: '123e4567-e12b-12d1-a456-426655440000', nome: 'Fulano de Tal', cidade: 'BRASILIA' })), '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D');
+  const o = await pedido(p, ['DC-001'], { nome: 'Zoé' }); await p.click('[data-act=x-pix]'); const grava = () => p.click('[data-form=x-pix] [type=submit]');
+  await p.fill('[name=chave]', '529.982.247-24'); await grava(); assert.match(await p.textContent('#pix_err'), /CPF não é válido/);
+  await p.selectOption('[name=tipo]', 'cel'); await p.fill('[name=chave]', '(41) 99888-7766'); await grava(); assert.match(await p.textContent('#pix_err'), /nome/);
+  await p.fill('[name=nome]', 'José da Conceição & Filhos Ltda'); await p.fill('[name=cidade]', 'São José dos Pinhais'); await grava();
+  await p.waitForSelector('#pixq svg'); const t = await p.inputValue('#pixt'), v = o.itens[0].preco.toFixed(2); assert.deepEqual((await estado(p)).pix, { tipo: 'cel', chave: '+5541998887766', nome: 'Jose da Conceicao Filho', cidade: 'Sao Jose dos Pi' });
+  assert.ok(t.includes('0114+5541998887766')); assert.ok(t.includes(`54${String(v.length).padStart(2, '0')}${v}5802BR`)); assert.match(t, /PV1001/); assert.doesNotMatch(t, /[^\x20-\x7e]/);
+  assert.ok(decodeURIComponent(await p.getAttribute('#painel a[href*="wa.me"]', 'href')).endsWith(t));
+  const lido = await p.evaluate(async () => { const s = document.querySelector('#pixq svg').outerHTML.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="' + 8 * +document.querySelector('#pixq svg').getAttribute('viewBox').split(' ')[2] + '" height="' + 8 * +document.querySelector('#pixq svg').getAttribute('viewBox').split(' ')[2] + '" '), i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(s); await i.decode(); const c = document.createElement('canvas'); c.width = c.height = i.width; c.getContext('2d').drawImage(i, 0, 0); const px = c.getContext('2d').getImageData(0, 0, c.width, c.width).data;
+    const Z = window.ZXing; return new Z.QRCodeReader().decode(new Z.BinaryBitmap(new Z.GlobalHistogramBinarizer(new Z.RGBLuminanceSource(Uint8ClampedArray.from({ length: c.width * c.width }, (_, k) => px[4 * k]), c.width, c.width))), new Map([[Z.DecodeHintType.PURE_BARCODE, true]])).getText(); }); assert.equal(lido, t);
+});
+caso('Pix: cada parcela tem código próprio e o extrato acha o par certo', async p => {
+  await vai(p, 'caixa'); await p.fill('[data-m="ncx.nome"]', 'Banco'); await p.click('[data-form=x-cx] [type=submit]');
+  await pedido(p, ['DC-001']); await p.click('[data-act=x-pv-ct]'); await p.click('[data-act=painel-x]'); const o = await pedido(p, ['DC-001', 'DC-001'], { parc: '2' }); await p.click('[data-act=x-pv-ct]');
+  await p.click('[data-act=x-pix]'); await p.fill('[name=chave]', '52998224725'); await p.fill('[name=nome]', 'Ana'); await p.fill('[name=cidade]', 'Curitiba'); await p.click('[data-form=x-pix] [type=submit]');
+  const um = await p.inputValue('#pixt'); await p.selectOption('[data-pixsel]', { index: 1 }); const dois = await p.inputValue('#pixt'); assert.notEqual(um, dois); const tx = dois.match(/6[0-9]{3}05(\d\d)(PV1002\w+P2)6304/)[2]; await p.click('[data-act=painel-x]');
+  const v = o.itens[0].preco.toFixed(2), d = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replace(/-/g, ''), l = (id, m) => `<STMTTRN><TRNTYPE>CREDIT</TRNTYPE><DTPOSTED>${d}</DTPOSTED><TRNAMT>${v}</TRNAMT><FITID>${id}</FITID><MEMO>${m}</MEMO></STMTTRN>`;
+  await vai(p, 'caixa', 'o'); await p.setInputFiles('#xofx', { name: 'e.ofx', mimeType: 'text/plain', buffer: Buffer.from(`<OFX><BANKTRANLIST>${l('1', 'PIX RECEBIDO')}${l('2', 'PIX RECEBIDO ' + tx)}</BANKTRANLIST></OFX>`) });
+  await p.click('[data-act=x-ofx-todos]'); const c = (await estado(p)).contas.filter(x => x.ref === o.id), b = c.find(x => /2\/2/.test(x.desc)); assert.match(b.pagos[0].fit, /^2\//);
+  await vai(p, 'pv', 'p'); await p.click(`[data-act=x-pv][data-id="${o.id}"]`); assert.match(await p.textContent('#painel'), /Recebida/);
+});
 caso('cópia de segurança leva tudo e não injeta código', async p => {
   await pedido(p, ['DC-001'], { nome: '<img src=x onerror="window.furou=1">' }); await p.click('[data-act=painel-x]'); const a = await estado(p);
   await vai(p, 'int', 'd'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=bk-down]')]); const arq = await d.path();

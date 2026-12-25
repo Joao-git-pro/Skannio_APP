@@ -171,7 +171,7 @@ function painelPv(id,aviso){
   K.abrePainel('Pedido '+esc(o.num),(aviso?'<div class="alert">'+esc(aviso)+'</div>':'')+'<p>'+tag(SIT,k)+' '+esc(o.canal)+', '+K.fmtTs(o.ts)+'</p>'+(o.cli?'<p><button class="lk" data-act="x-cli" data-id="'+esc(o.cli)+'">'+esc(o.nome)+'</button></p>':'')+detalhe(o)
    +(b?'<h3>Próximo passo</h3><div class="acts">'+b+'</div>':'')
    +NF.secao(o)
-   +(k!=='cancelado'?'<h3>Recebimento</h3>'+(o.ctas?(ct.length?'<ul class="xped">'+ct.map(function(c){return '<li><span>'+K.fmtTs(c.venc)+'</span>'+(c.pago?'<span class="st s2">Recebida</span>':'<span class="st s1">A receber</span>')+'<b>'+brl(c.valor)+'</b></li>';}).join('')+'</ul>':'<p class="hint">Lançado no Financeiro.</p>'):'<div class="acts">'+bt('x-pv-ct','Lançar a receber')+'</div>'):'')
+   +(k!=='cancelado'?'<h3>Recebimento</h3>'+(o.ctas?(ct.length?'<ul class="xped">'+ct.map(function(c){return '<li><span>'+K.fmtTs(c.venc)+'</span>'+(c.pago?'<span class="st s2">Recebida</span>':'<span class="st s1">A receber</span>')+'<b>'+brl(c.valor)+'</b></li>';}).join('')+'</ul>':'<p class="hint">Lançado no Financeiro.</p>'):'<div class="acts">'+bt('x-pv-ct','Lançar a receber')+PIX.botao(o)+'</div>')+(o.ctas&&PIX.botao(o)?'<div class="acts">'+PIX.botao(o)+'</div>':''):'')
    +'<div class="acts pacts">'+bt('x-pv-print','Imprimir')+bt('x-pv-dup','Duplicar')+(k!=='cancelado'?(pergunta('pvc:'+id)?'<span>Cancelar o pedido? O estoque volta e as contas em aberto saem.</span>'+bt('x-pv-can','Cancelar mesmo','bad'):bt('x-pv-can','Cancelar pedido')):'')+'</div>');
 }
 /* Vencimentos a partir de hoje, no mesmo dia de cada mês. Os centavos que sobram vão na última. */
@@ -221,9 +221,11 @@ function cancelar(o){
 function textoOrc(o){
   return 'Olá'+(o.nome?', '+o.nome.split(' ')[0]:'')+'! Segue o orçamento '+o.num+(S().loja?' da '+S().loja:'')+':\n\n'+o.itens.map(function(i){return i.qtd+'× '+i.nome+': '+brl(i.qtd*i.preco);}).join('\n')+(o.desc?'\nDesconto: '+brl(o.desc):'')+(o.frete?'\nFrete: '+brl(o.frete):'')+'\n\nTotal: '+brl(total(o))+'\nPagamento: '+(o.forma||'a combinar')+(o.parc>1?' em '+o.parc+' vezes':'')+(o.val?'\nVálido até '+K.fmtTs(o.val):'');
 }
+/* Telefone do cliente no formato do link do WhatsApp. */
+function zap(cli){var c=byId(S().clientes,cli),t=c&&c.tel?c.tel.replace(/\D/g,''):'';return t.length===10||t.length===11?'55'+t:t;}
 function painelOrc(id){
   var o=byId(S().orcs,id);if(!o)return;
-  var k=sitO(o),c=byId(S().clientes,o.cli),tel=c&&c.tel?c.tel.replace(/\D/g,''):'';if(tel.length===10||tel.length===11)tel='55'+tel;
+  var k=sitO(o),tel=zap(o.cli);
   function bt(a,t,x){return '<button class="btn'+(x?' '+x:'')+'" data-act="'+a+'" data-id="'+esc(id)+'">'+t+'</button>';}
   K.abrePainel('Orçamento '+esc(o.num),'<p>'+tag(SITO,k)+' '+esc(o.nome)+(o.val?', válido até '+K.fmtTs(o.val):'')+'</p>'+detalhe(o)
    +(k==='aprovado'?(o.ped&&byId(S().pvendas,o.ped)?'<div class="acts"><button class="btn" data-act="x-pv" data-id="'+esc(o.ped)+'">Abrir o pedido</button></div>':'')
@@ -340,8 +342,16 @@ function lerOfx(t){
 }
 function casa(cx){
   var ex=extrato(cx.id),feitos={},usados=[];ex.forEach(function(x){if(x.fit)feitos[x.fit]=1;});
+  /* Cobranças por Pix levam a identificação do pedido: quando o banco a escreve no extrato, o par é certo. */
+  var cob=[];S().pvendas.forEach(function(p){if(p.ctas&&p.st!=='cancelado')PIX.abertas(p).forEach(function(x){cob.push(x);});});
+  var certo={};ui.ofx.forEach(function(o){
+    if(feitos[o.fit]||o.v<=0)return;var pal=o.t.toUpperCase().split(/[^A-Z0-9]+/);
+    var px=cob.filter(function(x){return usados.indexOf(x.conta)<0&&Math.abs(x.valor-o.v)<.005&&pal.indexOf(x.tx)>=0;})[0];
+    if(px){usados.push(px.conta);certo[o.fit]=px.conta;}
+  });
   return ui.ofx.map(function(o){
     if(feitos[o.fit])return {o:o,ok:1};
+    var px=certo[o.fit];if(px)return {o:o,conta:px};
     function perto(l,f){return l.filter(function(x){return usados.indexOf(x)<0;}).sort(function(a,b){return Math.abs(f(a)-o.ts)-Math.abs(f(b)-o.ts);})[0];}
     var m=perto(ex.filter(function(x){return !x.fit&&usados.indexOf(x.ref)<0&&Math.abs(x.v-o.v)<.005&&Math.abs(x.ts-o.ts)<=5*DIA;}),function(x){return x.ts;});
     if(m){usados.push(m.ref);return {o:o,mov:m};}
@@ -477,10 +487,12 @@ var ACT={
   'rel-csv':function(){var s=K.cur('rel','m');K.csvDown('Margem '+K.todayISO(),[{m:'Pedido',p:'Produto',c:'Cliente'}[s],'Unidades','Vendido','Custo','Taxas','Imposto','Sobrou','Margem %'],relDados().map(function(g){return [g.nome,g.un,n2(g.fat),n2(g.custo),n2(g.taxa),n2(g.imp),n2(g.lucro),n2(g.mg)];}));}
 };
 var NF=window.SkannioNotas(K,{total:total,valores:valores,parcelas:parcelas,docOk:docOk,docFmt:docFmt,campo:campo,tabela:tabela,tag:tag,busca:busca,acha:acha,imprime:imprime,painelPv:painelPv,painelCliente:painelCliente});
+var PIX=window.SkannioPix(K,{campo:campo,docOk:docOk,parcelas:parcelas,contasDe:contasDe,zap:zap});
+Object.keys(PIX.ACT).forEach(function(k){ACT[k]=PIX.ACT[k];});
 Object.keys(NF.ACT).forEach(function(k){ACT[k]=NF.ACT[k];});
 /* Cada ação só vale para quem pode abrir a tela dela. */
 function pode(a){
-  if(/^(pv|orc|i-del|novo|sit|nf)/.test(a))return K.allowed('pv');if(/^cli/.test(a))return K.allowed('cli');if(/^(kit|var|pc|prec)/.test(a))return K.allowed('cat');
+  if(/^(pv|orc|i-del|novo|sit|nf|pix)/.test(a))return K.allowed('pv');if(/^cli/.test(a))return K.allowed('cli');if(/^(kit|var|pc|prec)/.test(a))return K.allowed('cat');
   if(/^(cx|ofx)/.test(a))return K.allowed('caixa');if(/^r/.test(a))return K.allowed('rel');return true;
 }
 document.addEventListener('click',function(e){
@@ -490,6 +502,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('submit',function(e){
   var k=e.target.getAttribute('data-form')||'',s;if(k.indexOf('x-')!==0||!K.me)return;e.preventDefault();s=S();
   if(k==='x-cli'&&K.allowed('cli'))return salvaCliente(e.target);
+  if(k==='x-pix')return PIX.salva(e.target);
   if(k==='x-nf-emp')return NF.salvaEmp(e.target);
   if(k==='x-item'&&ui.pvE)return addItem(K.$('#xitem').value);
   if(k==='x-transf'&&K.allowed('est'))return transfere();

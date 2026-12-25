@@ -35,7 +35,7 @@
 .xbus b{font-weight:600;overflow-wrap:anywhere}
 .xbus .hint{text-align:right;overflow:hidden;text-overflow:ellipsis}
 .painel .pitens+.xdl{margin-top:10px}
-.painel a.btn{text-decoration:none}
+.painel a.btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
 tr.xsub td{background:var(--soft)}
 @media (max-width:1100px){.xed{grid-template-columns:minmax(0,1fr)}.xtot{position:static}}
 @media (max-width:900px){.xsit{grid-template-columns:repeat(3,minmax(0,1fr))}.xsit button:nth-child(n+4){border-top:2px solid var(--ink)}.xsit button:nth-child(3n+1){border-left:0}.bsc kbd{display:none}.bar .bsc.btn{display:inline-flex;align-items:center}}
@@ -95,3 +95,10 @@ tr.xsub td{background:var(--soft)}
 .ocdoc .nfb{grid-template-columns:1fr 1fr}
 [data-nota]{display:grid;gap:10px}
 [data-nota] p,[data-nota] ul{margin:0}
+/* Cobrança por Pix */
+.pixv{display:grid;gap:2px}
+.pixv b{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.pixq{display:grid;place-items:center;min-height:240px;border:2px solid var(--ink);border-radius:var(--r-lbl);background:#fff}
+.pixq svg{width:min(100%,260px);height:auto;display:block}
+.pixq .hint{color:#555}
+.pixt{width:100%;resize:none;font-size:13px;line-height:1.45;overflow-wrap:anywhere;border:1.5px solid var(--line2);border-radius:var(--r-ctl);padding:10px 12px;background:var(--card);color:var(--ink)}
