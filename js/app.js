@@ -782,7 +782,8 @@ var LIMPA=(function(){
       Object.keys(d.maps||{}).sort().forEach(function(k){var o={};Object.keys(d.maps[k]||{}).sort().forEach(function(c){o[idn(c)]=t(d.maps[k][c]);});mp[idn(k)]=o;});
       var rg={};Object.keys(d.regras||{}).sort().forEach(function(k){var x=d.regras[k]||{},y={};if(x.nc)y.nc=true;if(Array.isArray(x.ent)&&x.ent.length)y.ent=l(x.ent,t);if(n(x.res)>0)y.res=Math.min(9999,Math.round(n(x.res)));if(Object.keys(y).length)rg[idn(k)]=y;});
       var fs=so(d.fis,['doc','nome','ie','crt','end','nro','compl','bairro','cidade','uf','cep','csosn','ex']);
-      return Object.assign(fs?{fis:fs}:{},{taxas:tx,maps:mp,regras:rg,cobertura:Math.min(180,Math.max(1,Math.round(n(d.cobertura))||30)),messages:msgs(d.messages),cortes:cortes(d.cortes),loja:t(d.loja),meta:n(d.meta),confItens:!!d.confItens,ass:ass(d.ass),deps:l(d.deps,function(x){return {id:idn(x.id),nome:t(x.nome)};}),prec:(function(x){x=x||{};return {imp:n(x.imp),emb:n(x.emb),ads:n(x.ads),mg:x.mg==null?20:n(x.mg)};})(d.prec)});}};
+      var px=so(d.pix,['tipo','chave','nome','cidade']);
+      return Object.assign(fs?{fis:fs}:{},px?{pix:px}:{},{taxas:tx,maps:mp,regras:rg,cobertura:Math.min(180,Math.max(1,Math.round(n(d.cobertura))||30)),messages:msgs(d.messages),cortes:cortes(d.cortes),loja:t(d.loja),meta:n(d.meta),confItens:!!d.confItens,ass:ass(d.ass),deps:l(d.deps,function(x){return {id:idn(x.id),nome:t(x.nome)};}),prec:(function(x){x=x||{};return {imp:n(x.imp),emb:n(x.emb),ads:n(x.ads),mg:x.mg==null?20:n(x.mg)};})(d.prec)});}};
 })();
 function bkLimpa(d){
   var L=LIMPA,it={},cl={},c=L.config(d);
@@ -817,7 +818,7 @@ function bkRestaura(){
 var NV_URL='https://muxmijnmvuixvdtrvnia.supabase.co',NV_KEY='sb_publishable_PT6P1GGBpoZTS9C8agGOWg_8aOMDFPz',NVK='skannio.nuvem.v1',NV_ESTADO='skannio.nuvem.estado.v1',DOM='equipe.skannio.invalid';
 var sb=null,NV=null,SH={},shOk=false,nvT=null,nvOn=false,nvDeNovo=false,nvLider=false,nvErro='',nvFalhas=0,nvCanal=null,nvVivo=false,nvSolta=null,equipe=null;
 /* Mude ao criar um tipo: a versão antiga pulou esses registros, então o aparelho busca tudo de novo uma vez. */
-var NV_TIPOS=4;
+var NV_TIPOS=5;
 var TIPOS={produto:['products','sku'],pedido:['orders','id'],devolucao:['returns','id'],venda:['sales','id'],mov:['movs','id'],dia:['history','id'],fornecedor:['fornecedores','id'],compra:['compras','id'],conta:['contas','id'],log:['audit','id'],
   cliente:['clientes','id'],orcamento:['orcs','id'],venda_ped:['pvendas','id'],caixa:['caixas','id'],lanc:['lancs','id'],transf:['transf','id']};
 /* Link de e-mail vencido ou já usado volta com o erro no endereço; lê antes de a biblioteca limpar. */
@@ -3888,7 +3889,7 @@ var GS=window.SkannioGestao({
   get S(){return S;},get me(){return me;},get nuvem(){return !!NV;},ui:ui,$:$,esc:esc,brl:brl,n2:n2,num:num,pctf:pctf,fmtTs:fmtTs,fmtDT:fmtDT,todayISO:todayISO,startOfDay:startOfDay,rid:rid,
   CANAIS:CANAIS,COLETA:COLETA_PADRAO,CATS_P:CATS_P,CATS_R:CATS_R,head:head,subs:subs,cur:cur,opts:opts,vazio:vazio,noRows:noRows,barsHTML:barsHTML,abrePainel:abrePainel,fechaPainel:fechaPainel,
   prodBySku:prodBySku,prodByCode:prodByCode,precoDe:precoDe,mov:mov,kitSaldos:kitSaldos,reservas:reservas,orderById:orderById,resumoItens:resumoItens,saleCusto:saleCusto,saleTaxa:saleTaxa,salesRange:salesRange,ctRest:ctRest,ctPg:ctPg,ctById:ctById,
-  save:save,render:render,toast:toast,allowed:allowed,csvDown:csvDown,readTxt:readTxt,copiar:copiar,nvDel:nvDel,arqDelVenda:function(id){arqDel('vendas',id);},NAV:NAV,ICON:ICON,painelPedido:painelPedido,painelProduto:painelProduto,auditLog:auditLog
+  save:save,render:render,toast:toast,allowed:allowed,csvDown:csvDown,readTxt:readTxt,copiar:copiar,zxLoad:zxLoad,nvDel:nvDel,arqDelVenda:function(id){arqDel('vendas',id);},NAV:NAV,ICON:ICON,painelPedido:painelPedido,painelProduto:painelProduto,auditLog:auditLog
 });
 /* ---------- Início ---------- */
 net();
