@@ -696,3 +696,9 @@ table.mini{min-width:0}table.mini td,table.mini th{padding:9px 6px}table.mini td
   details::details-content{height:0;overflow:clip;transition:height .2s var(--sai),content-visibility .2s allow-discrete}
   details[open]::details-content{height:auto}
 }
+
+/* Plano e acessos */
+.acfs{border:0;padding:0;margin:0;display:grid;gap:8px}.acfs legend{font-weight:600;font-size:14px;padding:0 0 4px}
+.modl{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px 18px}
+.modl li::before{content:"";display:inline-block;width:10px;height:10px;margin-right:9px;background:var(--lime);box-shadow:0 0 0 1.5px var(--ink)}
+.modl .nao{color:var(--muted)}.modl .nao::before{background:transparent;box-shadow:0 0 0 1.5px var(--line2)}

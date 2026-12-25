@@ -9,6 +9,7 @@ const cors = {
 const responde = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const erro = (msg: string, status = 400) => responde({ erro: msg }, status);
+const MODULOS = ["devolucoes", "vendas", "compras", "catalogo", "financeiro", "relatorios", "integracoes"];
 const DOMINIO = "@equipe.skannio.invalid";
 
 Deno.serve(async (req) => {
@@ -23,6 +24,10 @@ Deno.serve(async (req) => {
     const { data: eu } = await dele.rpc("minha_conta");
     if (!eu || eu.perfil !== "admin") return erro("Só o administrador pode mudar a equipe.", 403);
 
+    // Limites do plano. O banco também confere: aqui é para responder com clareza.
+    const { data: lim } = await sb.rpc("loja_limites", { p_loja: eu.loja });
+    const parada = lim?.estado === "parada";
+
     const b = await req.json();
     const senhaOk = typeof b.senha === "string" && b.senha.length >= 8 && /[a-zA-Z]/.test(b.senha) && /\d/.test(b.senha) && b.senha.length <= 72;
 
@@ -32,12 +37,16 @@ Deno.serve(async (req) => {
       if (!/^[a-z0-9._-]{3,24}$/.test(login)) return erro("Usuário: 3 a 24 caracteres, só letras minúsculas, números, ponto, hífen ou sublinhado.");
       if (!senhaOk) return erro("A senha precisa de 8 caracteres ou mais, com letras e números.");
       if (!["admin", "escritorio", "galpao"].includes(b.perfil)) return erro("Perfil inválido.");
+      const acessos = b.perfil !== "admin" && Array.isArray(b.acessos) ? b.acessos.filter((x: unknown) => MODULOS.includes(String(x))) : null;
+      if (parada) return erro("A assinatura está parada. Regularize para adicionar pessoas.", 403);
       const { count } = await sb.from("membros").select("user_id", { count: "exact", head: true }).eq("loja_id", eu.loja);
-      if ((count ?? 0) >= 50) return erro("A loja chegou ao limite de 50 pessoas.");
+      const maximo = Math.min(lim?.max_usuarios ?? 200, 200);
+      const cheio = `Seu plano permite ${maximo} ${maximo === 1 ? "pessoa" : "pessoas"}. Remova alguém ou mude de plano.`;
+      if ((count ?? 0) >= maximo) return erro(cheio);
       const { data, error } = await sb.auth.admin.createUser({ email: `${login}.${eu.codigo}${DOMINIO}`, password: b.senha, email_confirm: true });
       if (error) return erro(error.code === "email_exists" ? "Já existe um usuário com esse nome de acesso." : "Não foi possível criar o usuário: " + error.message);
-      const { error: e2 } = await sb.from("membros").insert({ user_id: data.user.id, loja_id: eu.loja, nome, login, papel: b.perfil });
-      if (e2) { await sb.auth.admin.deleteUser(data.user.id); return erro("Não foi possível criar o usuário."); }
+      const { error: e2 } = await sb.from("membros").insert({ user_id: data.user.id, loja_id: eu.loja, nome, login, papel: b.perfil, acessos });
+      if (e2) { await sb.auth.admin.deleteUser(data.user.id); return erro(/limite_usuarios/.test(e2.message) ? cheio : "Não foi possível criar o usuário."); }
       return responde({ ok: true });
     }
 
@@ -54,6 +63,7 @@ Deno.serve(async (req) => {
     }
     if (b.acao === "remover") {
       if (alvo.user_id === user.id) return erro("Você não pode remover a própria conta.");
+      if (alvo.user_id === lim?.dono) return erro("O titular da conta não pode ser removido.");
       const { error } = daEquipe ? await sb.auth.admin.deleteUser(alvo.user_id)
         : await sb.from("membros").delete().eq("user_id", alvo.user_id).eq("loja_id", eu.loja);
       return error ? erro("Não foi possível remover.") : responde({ ok: true });

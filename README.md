@@ -49,3 +49,13 @@ Limite desta versão: quando dois aparelhos mudam o mesmo registro ao mesmo temp
 - Publicar a função com `verify_jwt` desligado (o retorno do OAuth chega sem login; a função confere o login nas outras chamadas).
 - Aplicativo do Skannio (um só, para todas as lojas): secrets da função `BLING_CLIENT_ID`, `BLING_CLIENT_SECRET`, `ML_CLIENT_ID`, `ML_CLIENT_SECRET`. Com eles, o lojista só toca em "Conectar com o Bling" e entra com o login dele. Uma loja ainda pode usar um aplicativo próprio.
 - Link de retorno para cadastrar nos aplicativos do Bling e do Mercado Livre: `https://muxmijnmvuixvdtrvnia.supabase.co/functions/v1/conectores/callback`.
+
+## Venda do sistema (planos e administrador geral)
+
+- `supabase/migrations/005_planos.sql`: planos, assinaturas, pagamentos, acessos por pessoa, auditoria, aceites e registro de acesso. O limite vale no banco: `public.sincroniza` confere o plano e chama `privado.sincroniza_base`, que faz a sincronização. Mudança na sincronização vai na base.
+- `/admin/` (`admin/index.html`, `js/adm.js`, `css/adm.css`): painel do administrador geral. Só abre para quem está em `privado.donos`; a inclusão é feita por SQL.
+- `supabase/functions/plataforma`: cria o login do cliente, gera o link de acesso e apaga um cliente. `equipe` respeita o limite de pessoas do plano.
+- `/termos/` e `/privacidade/`: rascunhos. O aceite só é pedido quando a versão e os endereços estão em Ajustes, no painel.
+- Módulos: `devolucoes`, `vendas`, `compras`, `catalogo`, `financeiro`, `relatorios`, `integracoes`. A expedição com estoque está em todo plano. Relatórios são calculados no aparelho, com dados que a pessoa já recebe: esse módulo só esconde a tela.
+- Ordem para instalar: migração 005, funções `equipe` e `plataforma`, incluir o administrador geral em `privado.donos`, publicar o site.
+- Testes: `testes/banco/planos.sql` (depois de `base.sql` e das migrações, num banco vazio) e `npm run test:planos`.
