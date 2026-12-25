@@ -43,7 +43,7 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
     await passo('limite de pessoas do plano aparece ao criar a quarta', async () => {
       const cria = async (n, l, pf) => { await vai(cli, 'users', 'n'); await cli.fill('#nu_nome', n); await cli.fill('#nu_login', l); await cli.fill('#nu_pw', 'segredo3'); await cli.selectOption('#nu_perfil', pf); await cli.click('[data-form=newuser] [type=submit]'); };
       await cria('Edu', 'edu', 'escritorio'); await cli.waitForSelector('td:text-is("edu")'); cod = await cli.textContent('.note .mono'); await cria('Gil', 'gil', 'galpao'); await cli.waitForSelector('td:text-is("gil")');
-      await cria('Zeca', 'zeca', 'galpao'); await cli.waitForSelector('#nu_err:not([hidden])'); assert.match(await cli.textContent('#nu_err'), /não permite mais/);
+      await cria('Zeca', 'zeca', 'galpao'); await cli.waitForSelector('#nu_err:not([hidden])'); assert.match(await cli.textContent('#nu_err'), /Seu plano permite 3 pessoas/);
     });
     await passo('trocar o plano no painel abre as telas no cliente', async () => {
       await adm.selectOption('#a_plano', 'completo'); assert.ok(await adm.isChecked('[data-f=ass] [data-mod=financeiro]')); await adm.click('[data-f=ass] [type=submit]'); await aviso(adm, 'Assinatura salva');
@@ -74,6 +74,13 @@ const passo = async (nome, f) => { try { await f(); assert.deepEqual(erros, []);
     await passo('preço do plano entra na previsão', async () => {
       await adm.click('[data-v=planos]'); await adm.fill('[data-id=completo] #pl_p', '149,90'); await adm.click('[data-id=completo] [type=submit]'); await aviso(adm, 'Plano salvo'); await foto(adm, 'planos');
       await adm.click('[data-v=clientes]'); await adm.waitForFunction(() => /149,90/.test((document.querySelector('.nums') || {}).textContent)); await foto(adm, 'clientes');
+    });
+    await passo('link de confirmação do cadastro já abre a loja nova', async () => {
+      if (!srv.sessao) return;
+      const x = srv.sessao(await srv.novo('nina@teste.com', 'segredo1', { loja: 'Loja da Nina', nome: 'Nina' }));
+      const p = await aparelho(`#access_token=${x.access_token}&refresh_token=${x.refresh_token}&expires_in=3600&expires_at=${x.expires_at}&token_type=bearer&type=signup`);
+      await p.waitForSelector('#shell:not([hidden])'); assert.match(await p.textContent('#sidefoot'), /Loja da Nina/); assert.doesNotMatch(p.url(), /access_token/); await p.context().close();
+      await srv.db.query("delete from public.lojas where nome = 'Loja da Nina'"); await srv.db.query("delete from auth.users where email = 'nina@teste.com'");
     });
     await passo('no celular nada passa da largura', async () => {
       const cel = await aparelho('admin/', { viewport: { width: 390, height: 844 }, hasTouch: true }); await cel.fill('#em', 'chefe@teste.com'); await cel.fill('#pw', 'segredo1'); await cel.click('[type=submit]'); await cel.waitForSelector('.nums');

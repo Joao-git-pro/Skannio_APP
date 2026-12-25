@@ -61,9 +61,10 @@ select eu('a'); select ck(reg(s('[{"t":"cliente","i":"C2","op":"novo","d":{"id":
 select ck(minha_conta() -> 'modulos' = '["vendas"]', 'conta mostra os modulos');
 select eu('f'); select adm_salva_cliente((select id from ids where n = 'a'), '{"modulos":null}');
 
--- Limite de pessoas (essencial: 3)
-reset role;
+-- Limite de pessoas (essencial: 3). A primeira entra pelo papel que a função `equipe` usa.
+reset role; grant select on ids to service_role; set role service_role;
 insert into membros(loja_id, user_id, papel, nome, login) select id, '00000000-0000-0000-0000-00000000000c', 'escritorio', 'Caio', 'caio' from ids where n = 'a';
+reset role;
 insert into membros(loja_id, user_id, papel, nome, login) select id, '00000000-0000-0000-0000-00000000000d', 'galpao', 'Dani', 'dani' from ids where n = 'a';
 select nega('insert into membros(loja_id, user_id, papel) select id, ''00000000-0000-0000-0000-00000000000e'', ''galpao'' from ids where n = ''a''', 'limite_usuarios', 'quarta pessoa barrada');
 select ck((loja_limites((select id from ids where n = 'a')) ->> 'max_usuarios')::int = 3, 'limites para as funcoes');
