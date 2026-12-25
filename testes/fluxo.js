@@ -169,7 +169,7 @@ caso('cópia adulterada não injeta código', async p => {
   await p.waitForTimeout(200); assert.equal(await p.evaluate(() => window.furou), undefined);
 });
 for (const [nome, viewport] of [['celular', { width: 390, height: 844 }], ['computador', { width: 1366, height: 768 }]]) caso('nenhuma tela estoura a largura no ' + nome, async p => {
-  for (const [v, ss] of Object.entries({ hoje: [], painel: [], compras: ['r', 'o', 'f'], fin: ['r', 'c', 't'], bip: [], gaiolas: ['g', 'sep', 'r'], pedidos: ['l', 'imp'], etq: ['of', 'in', 'fo'], fechar: ['r', 'rom'], hist: [], dev: ['r', 'f', 'a'], est: ['e', 's', 'm', 'n'], vendas: ['r', 'b', 'l'], int: ['c', 'n', 'p', 'd'], users: ['e', 'n'], conta: [] })) for (const s of ss.length ? ss : [undefined]) {
+  for (const [v, ss] of Object.entries({ hoje: [], painel: [], compras: ['r', 'o', 'f'], fin: ['r', 'c', 't'], bip: [], gaiolas: ['g', 'sep', 'r'], pedidos: ['l', 'imp'], etq: ['of', 'in', 'au', 'fo'], fechar: ['r', 'rom'], hist: [], dev: ['r', 'f', 'a'], est: ['e', 's', 'm', 'n'], vendas: ['r', 'b', 'l'], int: ['c', 'n', 'p', 'd'], users: ['e', 'n'], conta: [] })) for (const s of ss.length ? ss : [undefined]) {
     await vai(p, v, s); const w = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(w <= viewport.width, `${v}:${s} ${w}px`);
   }
 }, { viewport });
@@ -194,6 +194,20 @@ caso('astronauta decola ao entrar e não prende a tela', async p => {
   await p.waitForSelector('.voo', { state: 'detached', timeout: 4000 });
   await entra(); await p.click('#nav [data-v=bip]'); assert.equal(await p.locator('.voo').count(), 0); assert.match(await p.textContent('#view h1'), /Bipagem/);
   await p.emulateMedia({ reducedMotion: 'reduce' }); await entra(); assert.equal(await p.locator('.voo').count(), 0);
+});
+caso('listas curtas, abas à vista e contas no Hoje', async p => {
+  await vai(p, 'hoje'); assert.match(await p.textContent('.aten'), /conta a pagar vencida, R\$/); assert.equal(await p.locator('.guia').count(), 0);
+  await p.click('.aten [data-v=fin]'); assert.match(await p.textContent('#view h1'), /Financeiro/); assert.equal(await p.evaluate(() => document.querySelectorAll('#ftbody tr').length), 1);
+  await p.setViewportSize({ width: 390, height: 844 }); await vai(p, 'est', 's'); await p.waitForTimeout(100);
+  assert.ok(await p.evaluate(() => document.querySelector('#ftbody tr').offsetHeight) < 210); assert.equal(await p.textContent('#ftbody tr:first-child [data-c=nome]'), 'Vaso de cerâmica 25 cm');
+  await vai(p, 'est', 'n'); assert.ok(await p.evaluate(() => { const b = document.querySelector('.subtabs [aria-selected=true]').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; }));
+});
+caso('loja nova vê os primeiros passos até terminar ou esconder', async p => {
+  await p.evaluate(() => { for (const a of ['empty-ask-top', 'empty-do']) { const b = document.createElement('button'); b.dataset.act = a; document.body.append(b); b.click(); b.remove(); } });
+  await vai(p, 'hoje'); assert.match(await p.textContent('#view h1'), /Comece por aqui/); assert.equal(await p.locator('.passos li').count(), 4);
+  await importa(p, 'pedido;canal;produto;codigo;coleta\nX1;Outro;Vaso;BR111111111111;G9'); await confirma(p); await vai(p, 'hoje');
+  assert.match(await p.textContent('.guia'), /1 de 4/); assert.equal(await p.locator('.passos .ok').count(), 1);
+  await p.click('[data-act=guia-x]'); assert.equal(await p.locator('.guia').count(), 0);
 });
 caso('painel de TV anuncia a gaiola completa', async p => {
   const falta = (await p.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const j = JSON.parse(localStorage[k]); if (j.orders) return j.orders.filter(o => o.coleta === 'Correios' && o.etapa < 2).map(o => [o.codigo, o.etapa]); } catch (e) {} } }));

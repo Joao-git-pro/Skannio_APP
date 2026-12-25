@@ -509,15 +509,29 @@ function corte(c){var h=S.cortes[c];if(!/^\d{2}:\d{2}$/.test(h||''))return null;
 function txtCorte(m){if(m==null)return '';if(m<0)return 'passou do horário';return 'faltam '+(m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min';}
 function clsCorte(m,falta){return !falta||m==null?'':m<0?'zero':m<=60?'low':'';}
 function atrasados(){var h=startOfDay(Date.now());return ativos().filter(function(o){return o.etapa<2&&o.ti&&o.ti<h;});}
+/* Primeiros passos: ficam no Hoje até a loja estar pronta ou a pessoa esconder neste aparelho. */
+var guiaK='skannio.guia',guiaPediu=false;
+function passos(){
+  return [{ok:S.products.length,t:'Cadastre os produtos',d:'Com código de barras, preço e saldo. Assim a conferência baixa o estoque sozinha.',b:'Cadastrar produto',v:'est',s:'n'},
+    {ok:Object.keys(S.connLog||{}).some(function(k){return k!=='csv';}),t:'Ligue seus canais de venda',d:'Mercado Livre, Shopee, Magalu, loja virtual ou seu ERP.',b:'Ver integrações',v:'int',s:'c'},
+    {ok:S.orders.length||S.history.length,t:'Importe os pedidos do dia',d:'Cole ou carregue a planilha do seu ERP.',b:'Importar pedidos',v:'pedidos',s:'imp',p:1},
+    {ok:users.length>1,t:'Crie os acessos da equipe',d:'Escritório imprime, galpão confere.',b:'Adicionar pessoa',v:'users',s:'n',eq:1}].filter(function(x){return allowed(x.v)&&(!x.eq||me.perfil==='admin');});
+}
+function passosHTML(){
+  return '<ol class="passos">'+passos().map(function(x){return '<li'+(x.ok?' class="ok"':'')+'><div><h2>'+x.t+(x.ok?' <span class="st s2">Feito</span>':'')+'</h2>'+(x.ok?'':'<p class="hint">'+x.d+'</p>')+'</div>'+(x.ok?'':'<button class="btn'+(x.p?' pri':'')+'" data-act="ir" data-v="'+x.v+'" data-s="'+x.s+'">'+x.b+'</button>')+'</li>';}).join('')+'</ol>';
+}
+function guiaHTML(){
+  var off=false;try{off=!!localStorage.getItem(guiaK);}catch(e){}
+  if(S.sample||off||me.perfil!=='admin')return '';
+  if(NV&&!equipe){if(!guiaPediu){guiaPediu=true;equipeCarrega();}return '';}
+  var l=passos(),n=l.filter(function(x){return x.ok;}).length;if(n===l.length)return '';
+  return '<section class="guia" aria-label="Primeiros passos"><div class="guia-t"><h2 class="ct">Primeiros passos: '+n+' de '+l.length+'</h2><button class="lk" data-act="guia-x">Esconder</button></div>'+passosHTML()+'</section>';
+}
 function viewHoje(){
   var c=counts(),gs=groups().map(function(g){g.m=corte(g.coleta);return g;}).sort(function(a,b){
     function k(g){return (g.conf===g.total?1e6:0)+(g.m==null?1e5:g.m);}return k(a)-k(b);});
   if(!S.orders.length&&!S.products.length&&!S.history.length)
-    return head('Comece por aqui')+'<ol class="passos">'
-     +'<li><div><h2>Cadastre os produtos</h2><p class="hint">Com código de barras, preço e saldo. Assim a conferência baixa o estoque sozinha.</p></div><button class="btn" data-act="ir" data-v="est" data-s="n">Cadastrar produto</button></li>'
-     +(allowed('int')?'<li><div><h2>Ligue seus canais de venda</h2><p class="hint">Mercado Livre, Shopee, Magalu, loja virtual ou seu ERP.</p></div><button class="btn" data-act="ir" data-v="int" data-s="c">Ver integrações</button></li>':'')
-     +'<li><div><h2>Importe os pedidos do dia</h2><p class="hint">Cole ou carregue a planilha do seu ERP.</p></div><button class="btn pri" data-act="ir" data-v="pedidos" data-s="imp">Importar pedidos</button></li>'
-     +(me.perfil==='admin'?'<li><div><h2>Crie os acessos da equipe</h2><p class="hint">Escritório imprime, galpão confere.</p></div><button class="btn" data-act="ir" data-v="users" data-s="n">Adicionar pessoa</button></li>':'')+'</ol>';
+    return head('Comece por aqui')+passosHTML(true);
   var av=[],at=atrasados().length,ef=eoFalta().length,an=S.returns.filter(function(r){return r.status==='Em análise';}).length,low=S.products.filter(function(p){return !p.kit&&p.saldo<=p.minimo;}).length,ca=ativos().filter(function(o){return o.etapa===1;}).length;
   function add(n,t,cls,v,s,f){if(n&&allowed(v))av.push('<li><button data-act="ir" data-v="'+v+'" data-s="'+(s||'')+'" data-f="'+(f||'')+'"><b class="'+cls+'">'+n+'</b><span>'+t+'</span><i aria-hidden="true">›</i></button></li>');}
   add(at,at===1?'pedido de outro dia ainda não saiu':'pedidos de outros dias ainda não saíram','zero','pedidos','l','atr');
@@ -527,13 +541,18 @@ function viewHoje(){
   add(c.t-c.imp,c.t-c.imp===1?'pedido sem etiqueta impressa':'pedidos sem etiqueta impressa','','etq','of');
   var pe=S.pvendas.filter(function(o){return o.st==='aprovado'&&!o.exp;}).length;add(pe,pe===1?'pedido de venda aprovado para enviar':'pedidos de venda aprovados para enviar','','pv','p','aprovado');
   add(an,an===1?'devolução espera uma decisão':'devoluções esperam uma decisão','','dev','f','Em análise');
+  var amanha=startOfDay(Date.now())+DAY,cv=S.contas.filter(contaAtrasada),pv=cv.filter(function(c){return c.tipo==='pagar';}),rv=cv.length-pv.length,ch=S.contas.filter(function(c){return !c.pago&&c.tipo==='pagar'&&!contaAtrasada(c)&&c.venc<amanha;});
+  function soma(l){return brl(l.reduce(function(a,c){return a+ctRest(c);},0));}
+  add(pv.length,(pv.length===1?'conta a pagar vencida, ':'contas a pagar vencidas, ')+soma(pv),'zero','fin','c','vencidas');
+  add(ch.length,(ch.length===1?'conta vence hoje, ':'contas vencem hoje, ')+soma(ch),'low','fin','c','abertas');
+  add(rv,rv===1?'recebimento em atraso':'recebimentos em atraso','low','fin','c','vencidas');
   add(low,low===1?'produto no estoque mínimo':'produtos no estoque mínimo','low','est','s','low');
   var sv=allowed('int')?IG.semVinculo().length:0;add(sv,sv===1?'produto dos canais sem vínculo com o estoque':'produtos dos canais sem vínculo com o estoque','low','int','v');
   var dBk=S.bk?Math.floor((Date.now()-S.bk)/864e5):null;
   if(!S.sample&&me.perfil==='admin'&&(dBk==null||dBk>=7))av.push('<li><button data-act="ir" data-v="int" data-s="d"><b class="low">!</b><span>'+(dBk==null?'Nenhuma cópia de segurança baixada':'Última cópia de segurança há '+dBk+' dias')+'</span><i aria-hidden="true">›</i></button></li>');
   var px=gs.filter(function(g){return g.conf<g.total&&g.m!=null;})[0],h=salesSince(1),ini=startOfDay(Date.now()),on=S.sales.filter(function(s){return s.ts>=ini-864e5&&s.ts<ini;});
   return head('Hoje','',c.falta?'<button class="btn pri" data-act="nav" data-v="bip">Continuar bipagem</button>':'')
-   +'<div class="hj"><section class="card lbl"><div class="cell"><p class="falta">'+(c.t?(c.falta?'<b>'+c.falta+'</b> '+(c.falta===1?'pacote falta':'pacotes faltam')+' conferir':'<span class="mk">Tudo conferido</span>'):'Nenhum pedido hoje')+'</p>'
+   +guiaHTML()+'<div class="hj"><section class="card lbl"><div class="cell"><p class="falta">'+(c.t?(c.falta?'<b>'+c.falta+'</b> '+(c.falta===1?'pacote falta':'pacotes faltam')+' conferir':'<span class="mk">Tudo conferido</span>'):'Nenhum pedido hoje')+'</p>'
    +(px?(px.m<0?'<p>A coleta <b>'+esc(px.coleta)+'</b> era às '+esc(S.cortes[px.coleta])+' e ainda '+(px.total-px.conf===1?'falta 1 pacote':'faltam '+(px.total-px.conf)+' pacotes')+'.</p>':'<p>Próxima coleta: <b>'+esc(px.coleta)+'</b> às '+esc(S.cortes[px.coleta])+', '+txtCorte(px.m)+'.</p>'):c.t?'<p class="hint">'+c.conf+' de '+c.t+' conferidos.</p>':'<p class="hint">Importe a planilha para começar o dia.</p>')+meter(ativos())+'</div>'
    +gs.map(function(g){var f=g.total-g.conf;return '<div class="cell colh"><div><b>'+esc(g.coleta)+'</b><span class="hint">'+(S.cortes[g.coleta]?'Coleta às '+esc(S.cortes[g.coleta]):me.perfil==='admin'?'<button class="lk" data-act="ir" data-v="gaiolas" data-s="g" aria-label="Definir horário da coleta '+esc(g.coleta)+'">Definir horário</button>':'Sem horário definido')+'</span></div>'+bar(g.conf,g.total)+'<span class="nn"><b>'+g.conf+'</b> de '+g.total+'</span>'+(f&&g.m!=null?'<span class="st '+clsCorte(g.m,f)+'">'+txtCorte(g.m)+'</span>':f?'<span class="st">Faltam '+f+'</span>':'<span class="st s2">Pronta</span>')+'</div>';}).join('')
    +(c.t?'':'<div class="cell"><button class="btn pri" data-act="ir" data-v="pedidos" data-s="imp" style="justify-self:start">Importar pedidos</button></div>')+'</section>'
@@ -631,7 +650,7 @@ function viewPedidos(){
      +'<textarea class="csv" id="csv" aria-label="Pedidos em CSV" placeholder="pedido;canal;produto;codigo;coleta">'+esc(ui.impText||'')+'</textarea>'
      +'<div class="acts"><button class="btn pri" data-act="imp-do">Conferir antes de importar</button><button class="btn" data-act="imp-model">Usar modelo</button><label class="btn" for="csvFile" style="cursor:pointer">Carregar arquivo (.xlsx ou .csv)</label><input id="csvFile" type="file" accept=".csv,.txt,.tsv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div></div>'+impMapHTML()+impPrevHTML()+impUndoHTML();
   }
-  return head('Pedidos do dia','Cada linha é um pacote. O app só aceita bipar o que está nesta lista.')+subs('pedidos',[['l','Lista'],['imp','Importar']])+body;
+  return head('Pacotes','Cada linha é um pacote. O app só aceita bipar o que está nesta lista.')+subs('pedidos',[['l','Lista'],['imp','Importar']])+body;
 }
 /* Planilha: respeita aspas e quebras de linha dentro delas. */
 function csvLinhas(t,sep){
@@ -669,7 +688,7 @@ function romaneioHTML(date,orders,ass,assinar){
   if(!orders.length)return vazio('Nenhum pacote conferido ainda. O romaneio aparece aqui conforme você bipa na etapa 2.');
   var g=groupByColeta(orders);
   return g.keys.map(function(k){
-    return '<article class="rom"><header><h4>'+esc(k)+'</h4><span>'+g.m[k].length+' pacotes em '+fmtDate(date)+'</span></header>'
+    return '<article class="rom"><header><h4>'+esc(k)+'</h4><span>'+pacotes(g.m[k].length)+' em '+fmtDate(date)+'</span></header>'
      +'<div class="tbl-wrap"><table><thead><tr><th>Pedido</th><th>Código</th><th>Produto</th><th>Canal</th><th>Rastreio</th></tr></thead><tbody>'
      +g.m[k].map(function(o){return '<tr><td class="m">'+esc(o.id)+'</td><td class="m">'+esc(o.codigo)+'</td><td>'+esc(o.produto)+'</td><td>'+esc(o.canal)+'</td><td class="m">'+esc(o.rastreio||'')+'</td></tr>';}).join('')
      +'</tbody></table></div>'+colInfo(g.m[k])+(assinar?colBtn(k,g.m[k]):'')+signHTML((ass||{})[k],k,g.m[k].length,assinar)+'</article>';
@@ -1064,7 +1083,7 @@ function equipeChama(corpo){
     throw new Error('Sem conexão com o servidor.');
   });
 }
-function equipeCarrega(){return sb.rpc('lista_equipe').then(function(x){if(!NV)return;if(x.error){toast('Não consegui carregar a equipe. Verifique a internet.');return;}equipe=x.data;users=equipe;if(ui.view==='users'&&cur('users','e')==='e')render();});}
+function equipeCarrega(){return sb.rpc('lista_equipe').then(function(x){if(!NV)return;if(x.error){toast('Não consegui carregar a equipe. Verifique a internet.');return;}equipe=x.data;users=equipe;if((ui.view==='users'&&cur('users','e')==='e')||(ui.view==='hoje'&&!$('#painel').open))render();});}
 window.addEventListener('online',function(){nvFalhas=0;nvErro='';nvAgenda(1);});
 window.addEventListener('offline',function(){nvPinta();});
 document.addEventListener('visibilitychange',function(){if(!document.hidden)nvAgenda(1);});
@@ -1282,13 +1301,9 @@ function elbPut(list){
 function elbDel(ids){
   return fotoDB().then(function(db){return new Promise(function(res){var tx=db.transaction('etiquetas','readwrite'),st=tx.objectStore('etiquetas');if(ids==='all')st.clear();else ids.forEach(function(i){st.delete(i);});tx.oncomplete=res;tx.onerror=res;});}).catch(function(){});
 }
-/* Fontes em ordem de prioridade. O app pede "etiqueta do pedido X"; cada fonte sabe buscar. As outras entram no mesmo contrato. */
+/* Fontes em ordem de prioridade. O app pede "etiqueta do pedido X"; cada fonte sabe buscar. Uma fonte nova entra nesta lista. */
 var ESRC=[
-  {id:'arq',nome:'Arquivo (PDF/ZPL)',ver:'v1.0',on:true,d:'O lojista baixa as etiquetas do marketplace e importa aqui. O app lê o código de cada etiqueta e casa com o pedido. Funciona com qualquer ERP, ou sem ERP.',get:function(o){var ids=[normC(o.codigo),normC(o.id)],i,h;for(i=0;i<ids.length;i++){h=ELX[ids[i]];if(h&&h.length)return {e:h[0],code:ids[i],amb:h.length>1};}return null;}},
-  {id:'bling',nome:'Bling',ver:'v1.0',on:false,d:'O servidor busca a etiqueta de envio pela API, com a chave OAuth guardada fora do app. Falta validar se a API devolve a etiqueta de Mercado Livre e Shopee ou só de transportadoras.'},
-  {id:'tiny',nome:'Tiny / Olist',ver:'v1.1',on:false,d:'Mais uma fonte no mesmo contrato, sem mexer na bipagem nem na fila.'},
-  {id:'ml',nome:'Mercado Livre direto',ver:'v2.0',on:false,d:'API de envios do Mercado Livre. Exige credenciamento como parceiro, que demora; por isso começa antes.'},
-  {id:'sp',nome:'Shopee direto',ver:'v2.0',on:false,d:'API de logística da Shopee. Também exige credenciamento.'}
+  {id:'arq',nome:'Arquivo (PDF/ZPL)',on:true,get:function(o){var ids=[normC(o.codigo),normC(o.id)],i,h;for(i=0;i<ids.length;i++){h=ELX[ids[i]];if(h&&h.length)return {e:h[0],code:ids[i],amb:h.length>1};}return null;}}
 ];
 function eoResolve(o){
   var tried=[],i,s,r;
@@ -1385,15 +1400,13 @@ function eoBody(){
    +'<div class="acts"><button class="btn pri" id="eopdf" data-act="eo-pdf">Imprimir PDF</button><button class="btn" id="eozpl" data-act="eo-zpl">Baixar ZPL</button></div>'
    +'<p class="hint">O ZPL baixa como .txt para o utilitário da impressora térmica. Para repetir uma etiqueta já impressa, use Reimprimir na lista.</p></div></section>');
 }
-function eoFontes(){
-  return '<div class="note"><b>De onde vem a etiqueta.</b> O app tenta as fontes nesta ordem e cai para a próxima se não achar. Somar um ERP ou marketplace depois não muda a bipagem nem a impressão.</div>'
-   +'<div class="grid">'+ESRC.map(function(s,i){return '<article class="card cn"><div class="top"><h3 class="disp">'+(i+1)+'. '+esc(s.nome)+'</h3><span class="stp'+(s.on?' on':'')+'">'+(s.on?'Ativa':esc(s.ver))+'</span></div><p>'+esc(s.d)+'</p>'+(s.on?'':'<span class="chip" style="justify-self:start">Precisa do servidor</span>')+'</article>';}).join('')+'</div>'
-   +'<h3 class="sub sec">Impressão e limites desta versão</h3>'
-   +'<div class="card" style="max-width:80ch;display:grid;gap:8px"><p><b>PDF</b> imprime pelo driver do sistema, na térmica ou na A4. Falta conferir a nitidez na sua térmica 10 x 15 cm.</p><p><b>ZPL</b> baixa como arquivo. Enviar direto para a impressora de rede (porta 9100) e usar impressora USB exigem o app de computador, porque o navegador não abre conexão com a impressora.</p><p><b>Códigos</b> são lidos do texto da etiqueta. Se um PDF for só imagem, o Skannio tenta o leitor de código de barras do navegador, quando ele existir. Teste com etiquetas reais de cada canal antes de confiar.</p><p><b>Privacidade</b> as etiquetas têm dados do comprador. Elas ficam neste aparelho e nenhum arquivo é enviado para fora.</p></div>';
+function eoAjuda(){
+  return '<div class="card" style="max-width:80ch"><h2 class="ct">De onde vem a etiqueta</h2><p>Baixe as etiquetas de envio no painel do canal ou do seu ERP e importe o arquivo em Etiquetas de envio. O Skannio lê o código de cada uma e liga ao pedido certo.</p></div>'
+   +'<div class="card" style="max-width:80ch;margin-top:14px"><h2 class="ct">Antes da primeira impressão</h2><p><b>PDF.</b> Sai na térmica ou na A4, pela janela de impressão do navegador. Imprima uma e veja se o leitor lê.</p><p><b>ZPL.</b> É baixado como arquivo, para você enviar pelo programa da impressora.</p><p><b>PDF que é só imagem.</b> O Skannio tenta ler o código pela imagem. Se não achar, a etiqueta fica fora da lista.</p><p><b>Dados do comprador.</b> As etiquetas ficam só neste aparelho.</p></div>';
 }
 function viewEtq(){
   var s=cur('etq','of');
-  return head('Etiquetas')+apCard()+subs('etq',[['of','Etiquetas de envio'],['in','Etiqueta interna'],['fo','Fontes']])+(s==='of'?eoBody():s==='in'?etqInBody():eoFontes());
+  return head('Etiquetas')+(apCfg().bloq&&s!=='au'?'<div class="alert">'+AP_BLOQ+'</div>':'')+subs('etq',[['of','Etiquetas de envio'],['in','Etiqueta interna'],['au','Impressão automática'+(apCfg().on?' ligada':'')],['fo','Ajuda']])+(s==='of'?eoBody():s==='in'?etqInBody():s==='au'?apCard():eoAjuda());
 }
 /* Importação */
 var PDFJS_V='3.11.174';
@@ -1767,7 +1780,7 @@ function viewVendas(){
      +'<div class="tools" style="margin-top:-6px"><label class="field"><span>De</span><input type="date" id="vd1" value="'+esc(ui.vd1||'')+'"></label><label class="field"><span>Até</span><input type="date" id="vd2" value="'+esc(ui.vd2||'')+'"></label><div class="acts" style="align-self:end"><button class="btn sm" data-act="vd-mes" data-v="0">Este mês</button><button class="btn sm" data-act="vd-mes" data-v="1">Mês passado</button><button class="btn sm" data-act="vd-mes" data-v="-1">Tudo</button></div></div>'
      +'<p class="hint" id="vsum" style="margin-bottom:10px">'+vSumHTML()+'</p>'+tableShell(['Data','Pedido','Canal','Produto','Qtd','Valor'],rowsVendas());
   }
-  return head('Vendas','Faturamento por dia e por canal, venda de balcão por bipe e lista de vendas.')+subs('vendas',[['r','Resumo'],['b','Venda por bipe'],['l','Vendas']])+body;
+  return head('Vendas e balcão','Faturamento por dia e por canal, venda de balcão por bipe e lista de vendas.')+subs('vendas',[['r','Resumo'],['b','Venda por bipe'],['l','Vendas']])+body;
 }
 
 /* Devoluções */
@@ -1929,6 +1942,13 @@ function movEntra(raiz,lado){
 }
 /* O marca-texto é passado sobre o item do menu, e o traço da aba corre da anterior para a atual. */
 function movMarca(e){if(e)anima(e,[{transform:'rotate(-1.2deg) scaleX(0)'},{transform:'rotate(-1.2deg) scaleX(1)'}],260,{pseudoElement:'::before'});}
+/* Abas que não cabem na tela: a escolhida fica à vista e a borda esmaecida mostra que há mais. */
+function abaVista(){
+  var t=$('#view .subtabs'),b=t&&t.querySelector('[aria-selected="true"]');if(!b||t.scrollWidth<=t.clientWidth)return;
+  t.scrollLeft=b.offsetLeft-t.offsetLeft-(t.clientWidth-b.offsetWidth)/2;abaBorda(t);
+}
+function abaBorda(t){t.classList.toggle('mais-e',t.scrollLeft>4);t.classList.toggle('mais-d',t.scrollLeft+t.clientWidth<t.scrollWidth-4);}
+document.addEventListener('scroll',function(e){if(e.target.classList&&e.target.classList.contains('subtabs'))abaBorda(e.target);},true);
 function abaPos(){var b=$('#view .subtabs [aria-selected="true"]');return b?{x:b.offsetLeft,w:b.offsetWidth,i:[].indexOf.call(b.parentNode.children,b)}:null;}
 function movAba(a){
   var b=$('#view .subtabs [aria-selected="true"]'),n=abaPos();if(!a||!n||a.i===n.i)return 0;
@@ -1949,9 +1969,9 @@ function render(){
     return '<h6><button data-act="nav-g" data-v="'+g[0]+'" aria-expanded="'+!fe+'">'+g[0]+'<i aria-hidden="true"></i></button></h6>'+items.map(function(i){var on=ui.view===i[0];if(fe&&!on)return '';return '<button data-act="nav" data-v="'+i[0]+'"'+(on?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[i[0]]+'</svg><span'+(on?' class="mk"':'')+'>'+i[1]+'</span></button>';}).join('');
   }).join('');
   var fn={hoje:viewHoje,painel:viewPainel,compras:viewCompras,fin:viewFin,bip:viewBip,gaiolas:viewGaiolas,pedidos:viewPedidos,etq:viewEtq,fechar:viewFechar,hist:viewHist,dev:viewDev,est:viewEst,vendas:viewVendas,int:viewInt,users:viewUsers,conta:viewConta,pv:GS.pv,cli:GS.cli,cat:GS.cat,caixa:GS.caixa,rel:GS.rel}[ui.view];
-  $('#view').innerHTML=(S._corrupt?'<div class="banner"><span><b>Os dados salvos estavam corrompidos.</b> Nada foi apagado: guardei uma cópia. Baixe a cópia e restaure uma cópia de segurança em Integrações.</span><button class="btn sm" data-act="load-bak">Baixar cópia</button></div>':'')+(ui.semEspaco?'<div class="alert" role="alert">O Skannio não está salvando: o armazenamento deste navegador está cheio ou bloqueado. A última ação foi desfeita. <button class="btn sm" data-act="bk-down">Baixar cópia de segurança</button></div>':'')+(!NV&&S.sample&&ui.view!=='conta'?'<div class="banner ex"><span>Você está vendo dados de exemplo.</span>'+(me.perfil==='admin'?'<button class="btn sm" data-act="empty-ask-top">Apagar e começar do zero</button>':'')+'</div>':'')+avisoPlano()+fn();
+  $('#view').innerHTML=(S._corrupt?'<div class="banner"><span><b>Os dados salvos estavam corrompidos.</b> Nada foi apagado: guardei uma cópia. Baixe a cópia e restaure uma cópia de segurança em Integrações.</span><button class="btn sm" data-act="load-bak">Baixar cópia</button></div>':'')+(ui.semEspaco?'<div class="alert" role="alert">O Skannio não está salvando: o armazenamento deste navegador está cheio ou bloqueado. A última ação foi desfeita. <button class="btn sm" data-act="bk-down">Baixar cópia de segurança</button></div>':'')+(!NV&&S.sample&&ui.view!=='conta'?'<div class="banner ex'+(ui.view==='hoje'?'':' fora')+'"><span>Você está vendo dados de exemplo.</span>'+(me.perfil==='admin'?'<button class="btn sm" data-act="empty-ask-top">Apagar e começar do zero</button>':'')+'</div>':'')+avisoPlano()+fn();
   if(AFTER[ui.view])AFTER[ui.view]();
-  camButtons();
+  abaVista();camButtons();
   if(mesma)movMuda($('#view'),foto);else movEntra($('#view'),movAba(aba));
   $('#sidefoot').textContent=NV?NV.lojaNome+'. Os dados ficam na conta da loja.':'Os dados ficam salvos neste aparelho.';nvPinta();
   $('#sndBtn').textContent=S.sound?'Som ligado':'Som desligado';
@@ -2606,7 +2626,7 @@ function viewFin(){
      +'<div class="acts"><button class="btn pri" type="submit">Lançar conta</button></div></form>';
   }else{
     body='<p class="hint" style="margin-bottom:12px">Quanto cada canal cobra por venda. Entra no lucro do Painel e no Resultado.</p><div class="tbl-wrap"><table style="min-width:480px"><thead><tr><th>Canal</th><th>Comissão (%)</th><th>Tarifa fixa por venda (R$)</th></tr></thead><tbody>'
-     +CANAIS.map(function(c){var t=S.taxas[c]||{pct:0,fixo:0};return '<tr><td>'+esc(c)+'</td><td><input class="qty" inputmode="decimal" data-tx="'+esc(c)+'" data-f="pct" value="'+n2(t.pct)+'"></td><td><input class="qty" inputmode="decimal" data-tx="'+esc(c)+'" data-f="fixo" value="'+n2(t.fixo)+'"></td></tr>';}).join('')+'</tbody></table></div>'
+     +CANAIS.map(function(c){var t=S.taxas[c]||{pct:0,fixo:0};return '<tr><td>'+esc(c)+'</td><td><input class="qty" inputmode="decimal" aria-label="Comissão de '+esc(c)+'" data-tx="'+esc(c)+'" data-f="pct" value="'+n2(t.pct)+'"></td><td><input class="qty" inputmode="decimal" aria-label="Tarifa fixa de '+esc(c)+'" data-tx="'+esc(c)+'" data-f="fixo" value="'+n2(t.fixo)+'"></td></tr>';}).join('')+'</tbody></table></div>'
      +'<p class="hint" style="margin-top:10px">Valores iniciais são aproximados. Confira no painel de cada marketplace, porque mudam por categoria e tipo de anúncio.</p>';
   }
   return head('Financeiro','Resultado do mês, contas a pagar e a receber, e o custo de cada canal.')+subs('fin',[['r','Resultado'],['c','Contas'],['t','Taxas']])+body;
@@ -3364,7 +3384,8 @@ document.addEventListener('click',function(e){
   if(a==='painel-x'){fechaPainel();return;}
   if(a==='mais'){painelMais();return;}
   if(a==='nav-g'){if(navF[v])delete navF[v];else navF[v]=1;try{localStorage.setItem('skannio.menu',JSON.stringify(navF));}catch(x){}render();return;}
-  if(a==='ir'){if(!allowed(v))return;fechaPainel();ui.view=v;ui.confirm=null;ui.q='';ui.fq='';ui.res2=null;ui.sub[v]=b.getAttribute('data-s')||undefined;ui.st=v==='pedidos'?b.getAttribute('data-f'):'';ui.ff=v!=='pedidos'?b.getAttribute('data-f'):'';render();window.scrollTo(0,0);return;}
+  if(a==='guia-x'){try{localStorage.setItem(guiaK,'1');}catch(e){}render();return;}
+  if(a==='ir'){if(!allowed(v))return;if(v==='fin'&&b.getAttribute('data-f'))ui.cf=b.getAttribute('data-f');fechaPainel();ui.view=v;ui.confirm=null;ui.q='';ui.fq='';ui.res2=null;ui.sub[v]=b.getAttribute('data-s')||undefined;ui.st=v==='pedidos'?b.getAttribute('data-f'):'';ui.ff=v!=='pedidos'?b.getAttribute('data-f'):'';render();window.scrollTo(0,0);return;}
   if(a==='undo'){desfaz();return;}
   if(a==='chk-x'){ui.chk=null;ui.res=null;updateBip();focusScan();return;}
   if(a==='foco'){S.foco=!S.foco;save();render();return;}
@@ -3652,9 +3673,18 @@ function net(){if(NV){nvPinta();return;}var on=navigator.onLine!==false;var el=$
 window.addEventListener('online',net);window.addEventListener('offline',net);
 window.addEventListener('hashchange',function(){if(me&&location.hash==='#tv')openTV();});
 
-/* No celular cada linha de tabela vira um cartão: copia o título da coluna para a célula. */
+/* No celular cada linha de tabela vira um cartão curto: o nome em cima, a situação ao lado e o resto em colunas com o título da coluna. */
+var CT_NOME=['Produto','Descrição','Ordem','Número','Cliente','Nome','Pedido','Fornecedor','Canal','Categoria','Operador'],CT_SIT=/^(Situação|Status|Margem|Classe|Perfil)$/;
 new MutationObserver(function(){
-  document.querySelectorAll('#view .tbl-wrap table').forEach(function(t){var h=[].map.call(t.querySelectorAll('thead th'),function(x){return x.textContent;});t.querySelectorAll('tbody tr').forEach(function(r){[].forEach.call(r.cells,function(c,i){if(c.colSpan===1&&c.dataset.l==null)c.dataset.l=h[i]||'';});});});
+  document.querySelectorAll('#view .tbl-wrap table').forEach(function(t){var peds=t.parentNode.classList.contains('peds');
+    var h=[].map.call(t.querySelectorAll('thead th'),function(x){return x.textContent;}),nome=-1,sit=-1;
+    CT_NOME.some(function(n){nome=h.indexOf(n);return nome>=0;});if(nome<0)nome=h[0]?0:1;h.forEach(function(x,i){if(sit<0&&i!==nome&&CT_SIT.test(x))sit=i;});
+    t.querySelectorAll('tbody tr').forEach(function(r){[].forEach.call(r.cells,function(c,i){
+      if(c.colSpan!==1||c.dataset.l!=null)return;c.dataset.l=h[i]||'';if(peds)return;
+      var tx=c.textContent.trim(),ctl=c.querySelector('button,input,select,a,img');
+      c.dataset.c=i===nome?'nome':i===sit?'sit':!ctl&&/^[—–-]?$/.test(tx)?'nada':c.querySelector('input[type=checkbox]')?'marca':c.querySelector('button')?'acoes':tx.length>(/^[\d\W]+$/.test(tx)||c.matches('.m,.mono')?12:15)||c.querySelector('select')?'largo':'';
+    });if(sit>=0&&!peds)r.dataset.sit='';});
+  });
 }).observe($('#view'),{childList:true,subtree:true});
 setInterval(function(){if(me&&ui.view==='hoje'&&!$('#painel').open)render();},60000);
 $('#painel').addEventListener('click',function(e){if(e.target===this)fechaPainel();});
